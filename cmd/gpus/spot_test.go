@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/HyperbolicLabs/hb/internal/api"
+	api "github.com/HyperbolicLabs/hb/internal/rentaloptions"
 )
 
 // recorder stands in for the desktop notifier.

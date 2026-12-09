@@ -7,8 +7,8 @@ import (
 
 	"github.com/naja-go/naja"
 
-	"github.com/HyperbolicLabs/hb/internal/api"
 	"github.com/HyperbolicLabs/hb/internal/notify"
+	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
@@ -55,9 +55,9 @@ else, or when that fails, hb rings the terminal bell and prints the match.`,
 				if err != nil {
 					return err
 				}
-				options = slices.DeleteFunc(options, func(o api.RentalOption) bool { return !o.HasSpotCapacity() })
+				options = slices.DeleteFunc(options, func(o rentaloptions.RentalOption) bool { return !o.HasSpotCapacity() })
 
-				var fresh []api.RentalOption
+				var fresh []rentaloptions.RentalOption
 				current := make(map[string]bool, len(options))
 				for _, o := range options {
 					current[o.Key()] = true
@@ -105,7 +105,7 @@ else, or when that fails, hb rings the terminal bell and prints the match.`,
 }
 
 // describe names the first new option and counts the rest.
-func describe(options []api.RentalOption) string {
+func describe(options []rentaloptions.RentalOption) string {
 	first := options[0]
 	text := fmt.Sprintf("%dx %s in %s", first.GPUCount, first.GPUType, first.Region)
 	if first.SupportsSpot && first.SpotCostPerHourCents != nil {
@@ -117,16 +117,16 @@ func describe(options []api.RentalOption) string {
 	return text
 }
 
-func (q *query) renderSpot(options []api.RentalOption) string {
+func (q *query) renderSpot(options []rentaloptions.RentalOption) string {
 	if len(options) == 0 {
 		return "No matching spot capacity right now."
 	}
 	table := spotTable(options, q.styled)
-	if slices.ContainsFunc(options, func(o api.RentalOption) bool { return o.SupportsSpot }) {
+	if slices.ContainsFunc(options, func(o rentaloptions.RentalOption) bool { return o.SupportsSpot }) {
 		return table
 	}
 	hint := "Spot prices, and renting on spot, need an API key from an account with spot rentals: " + keyHint + "."
-	if q.client.APIKey != "" {
+	if q.hasKey {
 		hint = "This account does not have spot rentals, so prices are hidden and this capacity cannot be rented with this key."
 	}
 	return table + "\n\n" + ui.Paint(hint, ui.Muted)

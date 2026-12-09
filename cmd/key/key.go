@@ -9,10 +9,11 @@ import (
 	"strings"
 
 	"charm.land/huh/v2"
+	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 	"github.com/naja-go/naja"
 
 	"github.com/HyperbolicLabs/hb/cmd/gpus"
-	"github.com/HyperbolicLabs/hb/internal/api"
+	"github.com/HyperbolicLabs/hb/internal/client"
 	"github.com/HyperbolicLabs/hb/internal/config"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
@@ -65,7 +66,11 @@ It is also read from a pipe.`,
 			}
 
 			if !skipCheck {
-				if err := verify(cmd, api.New(apiURL, key)); err != nil {
+				sdk, err := client.New(apiURL, key)
+				if err != nil {
+					return err
+				}
+				if err := verify(cmd, sdk); err != nil {
 					return err
 				}
 			}
@@ -147,12 +152,11 @@ func readKey(in io.Reader) (string, error) {
 	return strings.TrimSpace(key), err
 }
 
-func verify(cmd *naja.Command, client *api.Client) error {
-	err := client.VerifyKey(cmd.Context())
-	var status *api.StatusError
+func verify(cmd *naja.Command, client *hyperbolic.Client) error {
+	_, err := client.Users.Me(cmd.Context())
 	switch {
-	case errors.As(err, &status) && status.Unauthorized():
-		return fmt.Errorf("%s rejected that API key (HTTP %d), so it was not saved", status.Host, status.Code)
+	case hyperbolic.IsUnauthorized(err):
+		return fmt.Errorf("API rejected that API key (HTTP %d), so it was not saved: %w", hyperbolic.StatusCode(err), err)
 	case err != nil:
 		return fmt.Errorf("could not check the key, so it was not saved: %w", err)
 	}

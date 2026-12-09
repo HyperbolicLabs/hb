@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/HyperbolicLabs/hb/internal/api"
+	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
@@ -15,7 +15,7 @@ func dollars(cents float64) string {
 // countCell shows how many GPUs are free, or "yes" where the provider only
 // reports that the option is in stock. It warns when one more rental would
 // use them up.
-func countCell(available *int, o api.RentalOption) ui.Cell {
+func countCell(available *int, o rentaloptions.RentalOption) ui.Cell {
 	if available == nil {
 		return ui.Cell{Text: "yes", Tone: ui.Good}
 	}
@@ -26,7 +26,7 @@ func countCell(available *int, o api.RentalOption) ui.Cell {
 	return ui.Cell{Text: fmt.Sprintf("%d GPUs", *available), Tone: tone}
 }
 
-func onDemandCell(o api.RentalOption) ui.Cell {
+func onDemandCell(o rentaloptions.RentalOption) ui.Cell {
 	switch {
 	case o.SpotOnly:
 		return ui.NotApplicable
@@ -37,7 +37,7 @@ func onDemandCell(o api.RentalOption) ui.Cell {
 	}
 }
 
-func spotCell(o api.RentalOption) ui.Cell {
+func spotCell(o rentaloptions.RentalOption) ui.Cell {
 	switch {
 	case o.SupportsSpot:
 		return countCell(o.SpotAvailable, o)
@@ -50,21 +50,21 @@ func spotCell(o api.RentalOption) ui.Cell {
 }
 
 // spotPriceCell shows the hourly spot price divided by per, for options the caller can rent on spot.
-func spotPriceCell(o api.RentalOption, per int) ui.Cell {
+func spotPriceCell(o rentaloptions.RentalOption, per int) ui.Cell {
 	if !o.SupportsSpot || o.SpotCostPerHourCents == nil {
 		return ui.NotApplicable
 	}
 	return ui.Cell{Text: dollars(*o.SpotCostPerHourCents / float64(per))}
 }
 
-func onDemandPriceCell(o api.RentalOption, per int) ui.Cell {
+func onDemandPriceCell(o rentaloptions.RentalOption, per int) ui.Cell {
 	if o.SpotOnly {
 		return ui.NotApplicable
 	}
 	return ui.Cell{Text: dollars(o.CostPerHourCents / float64(per))}
 }
 
-func noticeCell(o api.RentalOption) ui.Cell {
+func noticeCell(o rentaloptions.RentalOption) ui.Cell {
 	switch seconds := o.SpotNoticeSeconds; {
 	case seconds == nil:
 		return ui.NotApplicable
@@ -76,7 +76,7 @@ func noticeCell(o api.RentalOption) ui.Cell {
 }
 
 // commonCells are the columns every rental-option table starts with.
-func commonCells(o api.RentalOption) []ui.Cell {
+func commonCells(o rentaloptions.RentalOption) []ui.Cell {
 	return []ui.Cell{
 		{Text: o.GPUType, Tone: ui.Strong},
 		{Text: strconv.Itoa(o.GPUCount)},
@@ -87,7 +87,7 @@ func commonCells(o api.RentalOption) []ui.Cell {
 
 var commonColumns = []ui.Column{{Header: "GPU"}, {Header: "COUNT", Right: true}, {Header: "REGION"}, {Header: "MACHINE"}}
 
-func gpusTable(options []api.RentalOption, styled bool) string {
+func gpusTable(options []rentaloptions.RentalOption, styled bool) string {
 	columns := append(commonColumns[:len(commonColumns):len(commonColumns)],
 		ui.Column{Header: "$/HR", Right: true},
 		ui.Column{Header: "$/GPU/HR", Right: true},
@@ -108,7 +108,7 @@ func gpusTable(options []api.RentalOption, styled bool) string {
 	return ui.Table(columns, rows, styled)
 }
 
-func spotTable(options []api.RentalOption, styled bool) string {
+func spotTable(options []rentaloptions.RentalOption, styled bool) string {
 	columns := append(commonColumns[:len(commonColumns):len(commonColumns)],
 		ui.Column{Header: "SPOT $/HR", Right: true},
 		ui.Column{Header: "$/GPU/HR", Right: true},

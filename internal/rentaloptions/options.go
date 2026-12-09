@@ -1,59 +1,17 @@
-// Package api is a small client for the public Hyperbolic API.
-package api
+// Package rentaloptions projects SDK rental options for CLI filtering and display.
+package rentaloptions
 
 import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
+
+	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 )
-
-// DefaultBaseURL is the production API.
-const DefaultBaseURL = "https://api.hyperbolic.ai"
-
-// Cloudflare in front of the API refuses some default client User-Agents, so always send our own.
-const userAgent = "hyperbolic-cli"
-
-const requestTimeout = 15 * time.Second
-
-// Client calls the Hyperbolic API. APIKey is optional: the endpoints used
-// here are public, and a key only adds what the account is entitled to see.
-type Client struct {
-	BaseURL string
-	APIKey  string
-	HTTP    *http.Client
-}
-
-// New returns a Client for the API at baseURL.
-func New(baseURL, apiKey string) *Client {
-	return &Client{
-		BaseURL: baseURL,
-		APIKey:  apiKey,
-		HTTP:    &http.Client{Timeout: requestTimeout},
-	}
-}
-
-// StatusError is a response with a status other than 200.
-type StatusError struct {
-	Host string
-	Code int
-}
-
-func (e *StatusError) Error() string {
-	return fmt.Sprintf("%s returned HTTP %d", e.Host, e.Code)
-}
-
-// Unauthorized reports whether the API refused the caller.
-func (e *StatusError) Unauthorized() bool {
-	return e.Code == http.StatusUnauthorized || e.Code == http.StatusForbidden
-}
 
 // RentalOption is one GPU configuration the API offers to rent. Pointer
 // fields are ones the API leaves out when it has nothing to report.
@@ -111,72 +69,31 @@ func (o RentalOption) Key() string {
 	return strings.Join([]string{o.GPUType, strconv.Itoa(o.GPUCount), o.Region, o.MachineType, o.ConnectionType}, "|")
 }
 
-// RentalOptions lists what is available to rent.
-func (c *Client) RentalOptions(ctx context.Context) ([]RentalOption, error) {
-	var options []RentalOption
-	err := c.get(ctx, "/v2/on-demand/rental-options", &options)
-
-	var status *StatusError
-	switch {
-	case errors.As(err, &status) && status.Unauthorized() && c.APIKey != "":
-		return nil, fmt.Errorf("%s rejected the API key (HTTP %d); run `hb key` to see which key is in use", status.Host, status.Code)
-	case err != nil:
+// List reads rental options through the SDK and builds their CLI projection.
+func List(ctx context.Context, client *hyperbolic.Client) ([]RentalOption, error) {
+	raw, err := client.Rentals.Options(ctx)
+	if err != nil {
 		return nil, fmt.Errorf("rental options: %w", err)
 	}
-
-	for _, option := range options {
-		if option.GPUType == "" || option.GPUCount < 1 {
-			return nil, fmt.Errorf("rental options: %s sent a response this CLI does not understand", c.BaseURL)
+	options := make([]RentalOption, 0, len(raw))
+	for _, option := range raw {
+		// The SDK union preserves unknown fields. Its typed variants do not yet
+		// expose supportsSpot or spotCostPerHourCents, so project from that raw
+		// representation and retain it for lossless --json output.
+		data, err := json.Marshal(option)
+		if err != nil {
+			return nil, fmt.Errorf("rental option: %w", err)
 		}
+		var projected RentalOption
+		if err := json.Unmarshal(data, &projected); err != nil {
+			return nil, fmt.Errorf("rental option: %w", err)
+		}
+		if projected.GPUType == "" || projected.GPUCount < 1 {
+			return nil, fmt.Errorf("rental options: API sent a response this CLI does not understand")
+		}
+		options = append(options, projected)
 	}
 	return options, nil
-}
-
-// VerifyKey checks that the API accepts the client's key.
-func (c *Client) VerifyKey(ctx context.Context) error {
-	return c.get(ctx, "/v2/users/me", nil)
-}
-
-// get decodes the JSON response for path into out, or discards it when out is nil.
-func (c *Client) get(ctx context.Context, path string, out any) error {
-	if err := ValidateBaseURL(c.BaseURL); err != nil {
-		return err
-	}
-	endpoint, err := url.JoinPath(c.BaseURL, path)
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", userAgent)
-	if c.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+c.APIKey)
-	}
-
-	host := req.URL.Scheme + "://" + req.URL.Host
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		var urlErr *url.Error
-		if errors.As(err, &urlErr) {
-			err = urlErr.Err // drop the method and URL, which the host already names
-		}
-		return fmt.Errorf("could not reach %s: %w", host, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return &StatusError{Host: host, Code: resp.StatusCode}
-	}
-	if out == nil {
-		return nil
-	}
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("%s sent a response this CLI does not understand: %w", host, err)
-	}
-	return nil
 }
 
 // Filter narrows a list of rental options. Zero fields match everything.

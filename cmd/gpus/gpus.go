@@ -6,7 +6,7 @@ import (
 
 	"github.com/naja-go/naja"
 
-	"github.com/HyperbolicLabs/hb/internal/api"
+	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
@@ -66,8 +66,8 @@ API returns are shown, so a sold-out configuration can be missing.`,
 	return cmd
 }
 
-func (q *query) renderGpus(options []api.RentalOption) string {
-	hasKey := q.client.APIKey != ""
+func (q *query) renderGpus(options []rentaloptions.RentalOption) string {
+	hasKey := q.hasKey
 	if len(options) == 0 {
 		if q.filter.SpotOnly && !hasKey {
 			return "No spot options. Renting on spot needs an API key from an account with spot rentals: " + keyHint + "."
@@ -76,7 +76,7 @@ func (q *query) renderGpus(options []api.RentalOption) string {
 	}
 
 	table := gpusTable(options, q.styled)
-	if slices.ContainsFunc(options, func(o api.RentalOption) bool { return o.SupportsSpot }) {
+	if slices.ContainsFunc(options, func(o rentaloptions.RentalOption) bool { return o.SupportsSpot }) {
 		return table
 	}
 	hint := "Spot prices need an API key from an account with spot rentals: " + keyHint + "."

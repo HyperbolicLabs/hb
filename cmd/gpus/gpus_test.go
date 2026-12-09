@@ -14,8 +14,8 @@ import (
 
 	"github.com/naja-go/naja"
 
-	"github.com/HyperbolicLabs/hb/internal/api"
 	"github.com/HyperbolicLabs/hb/internal/config"
+	api "github.com/HyperbolicLabs/hb/internal/rentaloptions"
 )
 
 func ptr[T any](v T) *T { return &v }
@@ -149,7 +149,7 @@ func TestGpus(t *testing.T) {
 		{name: "filters", response: []api.RentalOption{h100Single, rtxEight}, args: []string{"--gpu", "rtx", "--json"}, want: `"gpuType": "rtx-6000-pro"`},
 		{name: "nothing matches", response: []api.RentalOption{h100Single}, args: []string{"--gpu", "nope"}, want: "No matching GPU configurations"},
 		{name: "empty spot list without a key", response: []api.RentalOption{h100Single}, args: []string{"--spot"}, want: "No spot options."},
-		{name: "API failure", response: http.StatusInternalServerError, wantErr: "returned HTTP 500"},
+		{name: "API failure", response: http.StatusInternalServerError, wantErr: ": 500"},
 		{name: "interval below the minimum", response: []api.RentalOption{}, args: []string{"--interval", "1s"}, wantErr: "--interval must be at least"},
 		{name: "bad API URL", response: []api.RentalOption{}, args: []string{"--api-url", "nope"}, wantErr: "not a valid API URL"},
 	} {
@@ -241,7 +241,7 @@ func TestGpusWatch(t *testing.T) {
 	if len(lines) < 2 || !strings.HasPrefix(lines[0], `[{"`) {
 		t.Errorf("stdout = %q", got.stdout)
 	}
-	if !strings.Contains(got.stderr, "returned HTTP 502; retrying in 2ms") {
+	if !strings.Contains(got.stderr, ": 502; retrying in 2ms") {
 		t.Errorf("stderr = %q", got.stderr)
 	}
 }

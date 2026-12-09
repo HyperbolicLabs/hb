@@ -61,7 +61,10 @@ appear. Pass `--no-notify` to only print.
 make check    # build, test and lint
 ```
 
-The code is laid out as `cmd/<command>` for commands and `internal/` for the
-API client, config, notifications and terminal UI. See
+The code is laid out as `cmd/<command>` for commands and `internal/` for
+SDK setup, rental-option presentation, config, notifications and terminal UI.
+API requests use [hyperbolic-go](https://github.com/HyperbolicLabs/hyperbolic-go)
+with a 15-second timeout and one attempt per poll. Rental-option JSON retains
+fields not yet exposed by the SDK's typed models, including spot pricing. See
 [docs/porting.md](docs/porting.md) for the conventions and for how this maps
 to the TypeScript CLI it was ported from.

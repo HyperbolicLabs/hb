@@ -1,4 +1,4 @@
-package api
+package rentaloptions
 
 import (
 	"context"
@@ -7,7 +7,20 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
+
+	"github.com/HyperbolicLabs/hb/internal/client"
 )
+
+func newClient(t *testing.T, baseURL, key string) *hyperbolic.Client {
+	t.Helper()
+	sdk, err := client.New(baseURL, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sdk
+}
 
 func serve(t *testing.T, status int, body string) (*httptest.Server, *http.Request) {
 	t.Helper()
@@ -22,10 +35,10 @@ func serve(t *testing.T, status int, body string) (*httptest.Server, *http.Reque
 }
 
 func TestRentalOptions(t *testing.T) {
-	const body = `[{"enabled":true,"costPerHourCents":349,"region":"us-east-1","gpuType":"h100","gpuCount":1,"machineType":"virtual-machine","nodes":3}]`
+	const body = `[{"enabled":true,"costPerHourCents":349,"region":"us-east-1","gpuType":"h100","gpuCount":1,"machineType":"virtual-machine","nodes":3,"supportsSpot":true,"spotCostPerHourCents":199,"spotAvailable":4}]`
 	srv, got := serve(t, http.StatusOK, body)
 
-	options, err := New(srv.URL, "secret").RentalOptions(context.Background())
+	options, err := List(context.Background(), newClient(t, srv.URL, "secret"))
 	if err != nil {
 		t.Fatalf("RentalOptions() = %v", err)
 	}
@@ -38,8 +51,8 @@ func TestRentalOptions(t *testing.T) {
 	if auth := got.Header.Get("Authorization"); auth != "Bearer secret" {
 		t.Errorf("Authorization = %q", auth)
 	}
-	if ua := got.Header.Get("User-Agent"); ua != userAgent {
-		t.Errorf("User-Agent = %q", ua)
+	if !options[0].SupportsSpot || options[0].SpotCostPerHourCents == nil || *options[0].SpotCostPerHourCents != 199 {
+		t.Errorf("SDK projection lost spot entitlement or pricing: %+v", options[0])
 	}
 
 	// Fields the struct does not model survive a round trip to JSON.
@@ -54,7 +67,7 @@ func TestRentalOptions(t *testing.T) {
 
 func TestRentalOptionsWithoutKeySendsNoAuthorization(t *testing.T) {
 	srv, got := serve(t, http.StatusOK, `[]`)
-	if _, err := New(srv.URL, "").RentalOptions(context.Background()); err != nil {
+	if _, err := List(context.Background(), newClient(t, srv.URL, "")); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := got.Header["Authorization"]; ok {
@@ -70,15 +83,15 @@ func TestRentalOptionsErrors(t *testing.T) {
 		key    string
 		want   string
 	}{
-		{"rejected key", http.StatusUnauthorized, ``, "secret", "rejected the API key (HTTP 401)"},
-		{"refused without key", http.StatusForbidden, ``, "", "returned HTTP 403"},
-		{"server error", http.StatusInternalServerError, ``, "", "returned HTTP 500"},
-		{"not a list", http.StatusOK, `{"nope":true}`, "", "does not understand"},
+		{"rejected key", http.StatusUnauthorized, ``, "secret", ": 401"},
+		{"refused without key", http.StatusForbidden, ``, "", ": 403"},
+		{"server error", http.StatusInternalServerError, ``, "", ": 500"},
+		{"not a list", http.StatusOK, `{"nope":true}`, "", "decode"},
 		{"not rental options", http.StatusOK, `[{"nope":true}]`, "", "does not understand"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, _ := serve(t, tc.status, tc.body)
-			_, err := New(srv.URL, tc.key).RentalOptions(context.Background())
+			_, err := List(context.Background(), newClient(t, srv.URL, tc.key))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("error = %v, want it to contain %q", err, tc.want)
 			}
@@ -89,8 +102,8 @@ func TestRentalOptionsErrors(t *testing.T) {
 func TestRentalOptionsUnreachable(t *testing.T) {
 	srv, _ := serve(t, http.StatusOK, `[]`)
 	srv.Close()
-	_, err := New(srv.URL, "").RentalOptions(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "could not reach "+srv.URL) {
+	_, err := List(context.Background(), newClient(t, srv.URL, ""))
+	if err == nil || !strings.Contains(err.Error(), "connection refused") {
 		t.Errorf("error = %v", err)
 	}
 }
