@@ -38,7 +38,9 @@ hb key remove    # delete the saved key
 ```
 
 The key is saved to `~/.config/hyperbolic/config.json` (or under
-`XDG_CONFIG_HOME`), readable only by you. It is also read from a pipe, such as
+`XDG_CONFIG_HOME`), readable only by you. Config updates are written to a private
+`0600` temporary file, flushed and closed, then atomically renamed into place;
+a failed update leaves the previous config intact. It is also read from a pipe, such as
 `pbpaste | hb key set`, and never taken as an argument. `HYPERBOLIC_API_KEY`,
 when set, is used instead of the saved key.
 

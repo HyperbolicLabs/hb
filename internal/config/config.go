@@ -68,7 +68,7 @@ func LoadKey() (string, error) {
 	return strings.TrimSpace(key), nil
 }
 
-// SaveKey writes the key to a file only its owner can read.
+// SaveKey atomically replaces the saved config with an owner-readable file.
 func SaveKey(key string) error {
 	path, err := Path()
 	if err != nil {
@@ -97,11 +97,28 @@ func writeConfig(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, []byte(formatted.String()+"\n"), 0o600); err != nil {
+	// CreateTemp opens with 0600 before any secret bytes are written. Keeping
+	// it in the destination directory makes the rename an atomic replacement,
+	// rather than truncating or following a symlink at the destination.
+	temp, err := os.CreateTemp(filepath.Dir(path), ".config-*.tmp")
+	if err != nil {
 		return err
 	}
-	// WriteFile only applies the mode when it creates the file, so tighten one that already existed.
-	return os.Chmod(path, 0o600)
+	defer func() {
+		_ = temp.Close()
+		_ = os.Remove(temp.Name())
+	}()
+	formatted.WriteByte('\n')
+	if _, err := temp.Write(formatted.Bytes()); err != nil {
+		return err
+	}
+	if err := temp.Sync(); err != nil {
+		return err
+	}
+	if err := temp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(temp.Name(), path)
 }
 
 // RemoveKey deletes the saved key and reports whether there was one.
