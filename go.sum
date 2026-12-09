@@ -1,0 +1,4 @@
+github.com/naja-go/gpflag v0.0.0-20261128231951-e2e54ca3b01d h1:/hyOnPJBn/3h6KlGKFoIFl6XM3me5iRxXPZXo8Zalng=
+github.com/naja-go/gpflag v0.0.0-20261128231951-e2e54ca3b01d/go.mod h1:8fEAFR2OxkpVbbWb7wl9k9awkmsppUGHmNZRF9aBf6M=
+github.com/naja-go/naja v0.0.0-20261130152533-61d012330784 h1:WEbj04fhWddhN2+SjgCwRNxrvWuLhNWRLz8jGxxkEtA=
+github.com/naja-go/naja v0.0.0-20261130152533-61d012330784/go.mod h1:3NU47dV5V+Aq0ReHpo5MEwcfLW/lkM4JKo5Ho99VYfM=

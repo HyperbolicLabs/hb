@@ -1,5 +1,13 @@
 package main
 
+import (
+	"os"
+
+	"github.com/HyperbolicLabs/hb/cmd"
+)
+
 func main() {
-	println("Hello world!")
+	if err := cmd.NewRootCmd().Execute(); err != nil {
+		os.Exit(1)
+	}
 }
