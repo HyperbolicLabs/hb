@@ -10,6 +10,11 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/naja-go/naja v0.0.0-20261130152533-61d012330784
+	github.com/naja-go/ophio v0.0.0-20261204175619-cb57dfb8c177
+	github.com/naja-go/ophio/parsers/json v0.0.0-20261204175619-cb57dfb8c177
+	github.com/naja-go/ophio/providers/confmap v0.0.0-20261204175619-cb57dfb8c177
+	github.com/naja-go/ophio/providers/env v0.0.0-20261204175619-cb57dfb8c177
+	github.com/naja-go/ophio/providers/file v0.0.0-20261204175619-cb57dfb8c177
 )
 
 require (
@@ -26,12 +31,18 @@ require (
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
+	github.com/fsnotify/fsnotify v1.9.0 // indirect
+	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
 	github.com/mattn/go-runewidth v0.0.24 // indirect
+	github.com/mitchellh/copystructure v1.2.0 // indirect
 	github.com/mitchellh/hashstructure/v2 v2.0.2 // indirect
+	github.com/mitchellh/reflectwalk v1.0.2 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
+	github.com/naja-go/codec v0.0.0-20261204173836-387c99432f67 // indirect
 	github.com/naja-go/gpflag v0.0.0-20261128231951-e2e54ca3b01d // indirect
+	github.com/naja-go/ophio/maps v0.0.0-20261201141546-280266da33cb // indirect
 	github.com/oapi-codegen/nullable v1.2.0 // indirect
 	github.com/oapi-codegen/runtime v1.9.1 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect

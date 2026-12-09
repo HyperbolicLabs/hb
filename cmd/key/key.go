@@ -12,7 +12,6 @@ import (
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 	"github.com/naja-go/naja"
 
-	"github.com/HyperbolicLabs/hb/cmd/gpus"
 	"github.com/HyperbolicLabs/hb/internal/client"
 	"github.com/HyperbolicLabs/hb/internal/config"
 	"github.com/HyperbolicLabs/hb/internal/ui"
@@ -54,8 +53,12 @@ It is also read from a pipe.`,
   pbpaste | hb key set`,
 		Args: naja.NoArgs,
 		RunE: func(cmd *naja.Command, _ []string) error {
-			if err := gpus.ValidateAPIURL(apiURL); err != nil {
+			resolved, err := config.ResolveAPIURL(cmd, apiURL)
+			if err != nil {
 				return err
+			}
+			if err := client.ValidateBaseURL(resolved); err != nil {
+				return fmt.Errorf("not a valid API URL: %w", err)
 			}
 			key, err := readKey(cmd.InOrStdin())
 			if err != nil {
@@ -66,7 +69,7 @@ It is also read from a pipe.`,
 			}
 
 			if !skipCheck {
-				sdk, err := client.New(apiURL, key)
+				sdk, err := client.New(resolved, key)
 				if err != nil {
 					return err
 				}
@@ -87,7 +90,7 @@ It is also read from a pipe.`,
 			return err
 		},
 	}
-	gpus.APIURLFlag(cmd, &apiURL)
+	config.AddAPIURLFlag(cmd, &apiURL)
 	cmd.Flags().NewVar(&skipCheck, "skip-check", false, "save the key without checking it against the API")
 	return cmd
 }

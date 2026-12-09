@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -20,9 +19,6 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
-
-// EnvAPIURL names the environment variable that sets the default --api-url.
-const EnvAPIURL = "HYPERBOLIC_API_URL"
 
 const (
 	defaultInterval = 30 * time.Second
@@ -45,23 +41,6 @@ type query struct {
 	styled bool
 }
 
-// APIURLFlag registers --api-url on cmd, defaulting to HYPERBOLIC_API_URL.
-func APIURLFlag(cmd *naja.Command, target *string) {
-	fallback := hyperbolic.DefaultBaseURL
-	if env := os.Getenv(EnvAPIURL); env != "" {
-		fallback = env
-	}
-	cmd.Flags().NewVar(target, "api-url", fallback, "API to query (env "+EnvAPIURL+")")
-}
-
-// ValidateAPIURL requires HTTPS, except for loopback development servers.
-func ValidateAPIURL(raw string) error {
-	if err := client.ValidateBaseURL(raw); err != nil {
-		return fmt.Errorf("not a valid API URL: %w", err)
-	}
-	return nil
-}
-
 func (q *query) addFlags(cmd *naja.Command) {
 	flags := cmd.Flags()
 	flags.NewVar(&q.filter.GPU, "gpu", "", "only GPU types containing this text, e.g. h100")
@@ -69,7 +48,7 @@ func (q *query) addFlags(cmd *naja.Command) {
 	flags.NewVar(&q.filter.MinCount, "min-count", 0, "only options with at least this many GPUs")
 	flags.NewVar(&q.json, "json", false, "print the matching options as JSON")
 	flags.NewVar(&q.interval, "interval", defaultInterval, fmt.Sprintf("time between polls (minimum %s)", minInterval))
-	APIURLFlag(cmd, &q.apiURL)
+	config.AddAPIURLFlag(cmd, &q.apiURL)
 }
 
 // prepare validates the flags and builds the API client. Call it first in RunE.
@@ -80,8 +59,13 @@ func (q *query) prepare(cmd *naja.Command) error {
 	if q.interval < minInterval {
 		return fmt.Errorf("--interval must be at least %s", minInterval)
 	}
-	if err := ValidateAPIURL(q.apiURL); err != nil {
+	apiURL, err := config.ResolveAPIURL(cmd, q.apiURL)
+	if err != nil {
 		return err
+	}
+	q.apiURL = apiURL
+	if err := client.ValidateBaseURL(q.apiURL); err != nil {
+		return fmt.Errorf("not a valid API URL: %w", err)
 	}
 	key, _, err := config.APIKey()
 	if err != nil {

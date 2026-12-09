@@ -1,13 +1,16 @@
-// Package config stores the API key hb uses between runs.
+// Package config resolves CLI settings with ophio and persists saved credentials.
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	jsonparser "github.com/naja-go/ophio/parsers/json"
 )
 
 // EnvAPIKey names the environment variable that overrides the saved key.
@@ -21,10 +24,6 @@ const (
 	SourceEnv
 	SourceFile
 )
-
-type file struct {
-	APIKey string `json:"apiKey"`
-}
 
 // Path returns the config file: $XDG_CONFIG_HOME/hyperbolic/config.json, or
 // under ~/.config when that is unset. It deliberately does not use
@@ -44,7 +43,11 @@ func Path() (string, error) {
 // APIKey returns the key hb should send and where it came from. The
 // environment wins over the saved key.
 func APIKey() (string, Source, error) {
-	if key := strings.TrimSpace(os.Getenv(EnvAPIKey)); key != "" {
+	environ, err := loadEnv()
+	if err != nil {
+		return "", SourceNone, err
+	}
+	if key, ok := environ.Get("apiKey").(string); ok {
 		return key, SourceEnv, nil
 	}
 	key, err := LoadKey()
@@ -57,22 +60,12 @@ func APIKey() (string, Source, error) {
 // LoadKey returns the saved key, or "" when none is saved. A file that
 // cannot be parsed counts as no key.
 func LoadKey() (string, error) {
-	path, err := Path()
+	k, err := loadFile()
 	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	var f file
-	if json.Unmarshal(data, &f) != nil {
-		return "", nil
-	}
-	return strings.TrimSpace(f.APIKey), nil
+	key, _ := k.Get("apiKey").(string)
+	return strings.TrimSpace(key), nil
 }
 
 // SaveKey writes the key to a file only its owner can read.
@@ -81,14 +74,30 @@ func SaveKey(key string) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(file{APIKey: key}, "", "  ")
+	k, err := loadFile()
 	if err != nil {
+		return err
+	}
+	if err := k.Set("apiKey", strings.TrimSpace(key)); err != nil {
+		return err
+	}
+	data, err := k.Marshal(jsonparser.Parser())
+	if err != nil {
+		return err
+	}
+	return writeConfig(path, data)
+}
+
+func writeConfig(path string, data []byte) error {
+	// Format only the persisted view, never merged environment or flag values.
+	var formatted bytes.Buffer
+	if err := json.Indent(&formatted, data, "", "  "); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, append(data, '\n'), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(formatted.String()+"\n"), 0o600); err != nil {
 		return err
 	}
 	// WriteFile only applies the mode when it creates the file, so tighten one that already existed.
@@ -101,9 +110,22 @@ func RemoveKey() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	err = os.Remove(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+	k, err := loadFile()
+	if err != nil || !k.Exists("apiKey") {
+		return false, err
 	}
+	k.Delete("apiKey")
+	if len(k.Keys()) == 0 {
+		err = os.Remove(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	data, err := k.Marshal(jsonparser.Parser())
+	if err != nil {
+		return false, err
+	}
+	err = writeConfig(path, data)
 	return err == nil, err
 }

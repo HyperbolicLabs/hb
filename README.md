@@ -42,6 +42,14 @@ The key is saved to `~/.config/hyperbolic/config.json` (or under
 `pbpaste | hb key set`, and never taken as an argument. `HYPERBOLIC_API_KEY`,
 when set, is used instead of the saved key.
 
+Configuration is loaded with [ophio](https://github.com/naja-go/ophio). The JSON
+file can also contain `apiURL` to set a default endpoint. Precedence is explicit
+`--api-url` > `HYPERBOLIC_API_URL` > saved `apiURL` > the production API.
+Empty/whitespace-only environment values do not override saved settings.
+Saving or removing a key preserves other file settings and never saves environment
+or flag overrides. Missing or malformed JSON is treated as an empty config for
+compatibility with the original CLI; filesystem errors are reported.
+
 ## Watch for spot capacity
 
 ```sh

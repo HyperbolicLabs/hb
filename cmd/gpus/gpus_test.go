@@ -46,7 +46,7 @@ func newFakeAPI(t *testing.T, responses ...any) *fakeAPI {
 	// Keep the developer's own key and config out of the tests.
 	t.Setenv(config.EnvAPIKey, "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv(EnvAPIURL, "")
+	t.Setenv(config.EnvAPIURL, "")
 
 	f := &fakeAPI{}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -184,7 +184,7 @@ func TestGpusUsesSavedKeyAndEnvAPIURL(t *testing.T) {
 	if err := config.SaveKey("saved"); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(EnvAPIURL, srv.URL)
+	t.Setenv(config.EnvAPIURL, srv.URL)
 
 	if got := run(context.Background(), NewGpusCmd()); got.err != nil {
 		t.Fatalf("Execute() = %v", got.err)
