@@ -205,12 +205,9 @@ func TestGpusStyledWhenColorIsForced(t *testing.T) {
 	}
 }
 
-// fastPolling lets a test poll every few milliseconds.
-func fastPolling(t *testing.T) {
-	t.Helper()
-	old := minInterval
-	minInterval = time.Millisecond
-	t.Cleanup(func() { minInterval = old })
+// fastQuery lets a test poll quickly without changing another command's limits.
+func fastQuery() query {
+	return query{minimumInterval: time.Millisecond}
 }
 
 // cancelAfter returns a context that ends once srv has served n requests.
@@ -229,10 +226,10 @@ func cancelAfter(t *testing.T, srv *fakeAPI, n int32) context.Context {
 }
 
 func TestGpusWatch(t *testing.T) {
-	fastPolling(t)
 	srv := newFakeAPI(t, []api.RentalOption{h100Single}, http.StatusBadGateway, []api.RentalOption{h100Single})
 
-	got := run(cancelAfter(t, srv, 3), NewGpusCmd(), "--api-url", srv.URL, "--watch", "--json", "--interval", "2ms")
+	cmd := newGpusCmd(&gpusCommander{query: fastQuery()})
+	got := run(cancelAfter(t, srv, 3), cmd, "--api-url", srv.URL, "--watch", "--json", "--interval", "2ms")
 	if got.err != nil {
 		t.Fatalf("Execute() = %v", got.err)
 	}

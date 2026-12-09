@@ -26,8 +26,8 @@ const (
 )
 
 // Each call makes the API ask every provider for live capacity, so keep
-// polling slow. A variable only so tests can poll faster.
-var minInterval = 10 * time.Second
+// polling slow. Tests can override this on their own query, not globally.
+const minInterval = 10 * time.Second
 
 // query is the flags and state hb gpus and hb spot share.
 type query struct {
@@ -36,9 +36,10 @@ type query struct {
 	json     bool
 	interval time.Duration
 
-	client *hyperbolic.Client
-	hasKey bool
-	styled bool
+	minimumInterval time.Duration
+	client          *hyperbolic.Client
+	hasKey          bool
+	styled          bool
 }
 
 func (q *query) addFlags(cmd *naja.Command) {
@@ -47,17 +48,24 @@ func (q *query) addFlags(cmd *naja.Command) {
 	flags.NewVar(&q.filter.Region, "region", "", "only this region, e.g. us-east-4")
 	flags.NewVar(&q.filter.MinCount, "min-count", 0, "only options with at least this many GPUs")
 	flags.NewVar(&q.json, "json", false, "print the matching options as JSON")
-	flags.NewVar(&q.interval, "interval", defaultInterval, fmt.Sprintf("time between polls (minimum %s)", minInterval))
+	flags.NewVar(&q.interval, "interval", defaultInterval, fmt.Sprintf("time between polls (minimum %s)", q.minInterval()))
 	config.AddAPIURLFlag(cmd, &q.apiURL)
 }
 
-// prepare validates the flags and builds the API client. Call it first in RunE.
+func (q *query) minInterval() time.Duration {
+	if q.minimumInterval > 0 {
+		return q.minimumInterval
+	}
+	return minInterval
+}
+
+// prepare resolves configuration, validates flags and builds the SDK client.
 func (q *query) prepare(cmd *naja.Command) error {
 	if q.filter.MinCount < 0 {
 		return errors.New("--min-count must be 0 or more")
 	}
-	if q.interval < minInterval {
-		return fmt.Errorf("--interval must be at least %s", minInterval)
+	if q.interval < q.minInterval() {
+		return fmt.Errorf("--interval must be at least %s", q.minInterval())
 	}
 	apiURL, err := config.ResolveAPIURL(cmd, q.apiURL)
 	if err != nil {

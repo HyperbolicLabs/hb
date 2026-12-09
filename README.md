@@ -73,6 +73,15 @@ The code is laid out as `cmd/<command>` for commands and `internal/` for
 SDK setup, rental-option presentation, config, notifications and terminal UI.
 API requests use [hyperbolic-go](https://github.com/HyperbolicLabs/hyperbolic-go)
 with a 15-second timeout and one attempt per poll. Rental-option JSON retains
-fields not yet exposed by the SDK's typed models, including spot pricing. See
-[docs/porting.md](docs/porting.md) for the conventions and for how this maps
-to the TypeScript CLI it was ported from.
+fields not yet exposed by the SDK's typed models, including spot pricing.
+
+Command constructors own metadata, flags and hook wiring. Stateful operations use
+an unexported `<name>Commander`: `PreRunE` resolves configuration and validates
+options, and `RunE` delegates to its `run` method. GPU listing and spot watching
+share query/rendering helpers; each command owns its execution state. Key
+subcommands live in separate files, and simple show/remove operations remain
+standalone functions. Tests can inject command-local state without mutating
+package globals.
+
+See [docs/porting.md](docs/porting.md) for the original port's mapping to the
+TypeScript CLI.

@@ -3,6 +3,7 @@ package gpus
 import (
 	"context"
 	"fmt"
+	"io"
 	"slices"
 
 	"github.com/naja-go/naja"
@@ -17,91 +18,118 @@ const (
 	terminalBell      = "\a"
 )
 
-// NewSpotCmd creates the command that watches for spot capacity.
-func NewSpotCmd() *naja.Command {
-	return newSpotCmd(notify.Send)
-}
+const spotShortDesc = "Watch for spot capacity and send a desktop notification when it appears"
 
-// newSpotCmd takes the notifier so tests can record what would be sent.
-func newSpotCmd(send func(ctx context.Context, title, message string) error) *naja.Command {
-	var (
-		q        query
-		once     bool
-		noNotify bool
-	)
-	cmd := &naja.Command{
-		Use:   "spot",
-		Short: "Watch for spot capacity and send a desktop notification when it appears",
-		Long: `Watch for spot capacity and send a desktop notification when it appears.
+const spotLongDesc = `Watch for spot capacity and send a desktop notification when it appears.
 
 hb spot polls until you press Ctrl+C. It notifies once for what is there
 when it starts, then again only when an option comes back after being gone.
 
 Notifications use osascript on macOS and notify-send on Linux. Anywhere
-else, or when that fails, hb rings the terminal bell and prints the match.`,
+else, or when that fails, hb rings the terminal bell and prints the match.`
+
+type spotCommander struct {
+	query    query
+	once     bool
+	noNotify bool
+	send     func(context.Context, string, string) error
+	seen     map[string]bool
+	warned   bool
+}
+
+// NewSpotCmd creates the command that watches for spot capacity.
+func NewSpotCmd() *naja.Command {
+	return newSpotCmd(&spotCommander{send: notify.Send})
+}
+
+func newSpotCmd(cmder *spotCommander) *naja.Command {
+	if cmder.send == nil {
+		cmder.send = notify.Send
+	}
+	cmd := &naja.Command{
+		Use:   "spot",
+		Short: spotShortDesc,
+		Long:  spotLongDesc,
 		Example: `  hb spot --gpu rtx --min-count 8 --interval 1m
   hb spot --once`,
 		Args: naja.NoArgs,
+		PreRunE: func(cmd *naja.Command, _ []string) error {
+			return cmder.prepare(cmd)
+		},
 		RunE: func(cmd *naja.Command, _ []string) error {
-			if err := q.prepare(cmd); err != nil {
-				return err
-			}
-			out, errw := cmd.OutOrStdout(), cmd.ErrOrStderr()
-			seen := map[string]bool{}
-			warned := false
-
-			check := func(ctx context.Context) error {
-				options, err := q.fetch(ctx)
-				if err != nil {
-					return err
-				}
-				options = slices.DeleteFunc(options, func(o rentaloptions.RentalOption) bool { return !o.HasSpotCapacity() })
-
-				var fresh []rentaloptions.RentalOption
-				current := make(map[string]bool, len(options))
-				for _, o := range options {
-					current[o.Key()] = true
-					if !seen[o.Key()] {
-						fresh = append(fresh, o)
-					}
-				}
-				seen = current
-
-				if q.json {
-					err = printJSON(out, options, !once)
-				} else {
-					body := q.renderSpot(options)
-					if !once {
-						body = q.watchHeader(out) + "\n\n" + body
-					}
-					err = println(out, body)
-				}
-				if err != nil || noNotify || len(fresh) == 0 {
-					return err
-				}
-
-				message := describe(fresh)
-				if send(ctx, notificationTitle, message) == nil {
-					return nil
-				}
-				if !warned {
-					warned = true
-					_, _ = fmt.Fprintln(errw, "Desktop notifications are not available here (they need osascript on macOS or notify-send on Linux). Ringing the terminal bell instead.")
-				}
-				_, _ = fmt.Fprintf(errw, "%sSpot available: %s\n", terminalBell, message)
-				return nil
-			}
-
-			if once {
-				return check(cmd.Context())
-			}
-			return poll(cmd.Context(), q.interval, errw, check)
+			return cmder.run(cmd)
 		},
 	}
-	q.addFlags(cmd)
-	cmd.Flags().NewVar(&once, "once", false, "check once and exit, instead of polling until Ctrl+C")
-	cmd.Flags().NewVar(&noNotify, "no-notify", false, "do not send desktop notifications")
+	cmder.query.addFlags(cmd)
+	cmd.Flags().NewVar(&cmder.once, "once", false, "check once and exit, instead of polling until Ctrl+C")
+	cmd.Flags().NewVar(&cmder.noNotify, "no-notify", false, "do not send desktop notifications")
 	return cmd
+}
+
+func (c *spotCommander) prepare(cmd *naja.Command) error {
+	if err := c.query.prepare(cmd); err != nil {
+		return err
+	}
+	// Notification history belongs to one execution, even if a caller reuses
+	// the constructed command in a test or another CLI.
+	c.seen = make(map[string]bool)
+	c.warned = false
+	return nil
+}
+
+func (c *spotCommander) run(cmd *naja.Command) error {
+	check := func(ctx context.Context) error {
+		return c.check(ctx, cmd.OutOrStdout(), cmd.ErrOrStderr())
+	}
+	if c.once {
+		return check(cmd.Context())
+	}
+	return poll(cmd.Context(), c.query.interval, cmd.ErrOrStderr(), check)
+}
+
+func (c *spotCommander) check(ctx context.Context, out, errw io.Writer) error {
+	options, err := c.query.fetch(ctx)
+	if err != nil {
+		return err
+	}
+	options = slices.DeleteFunc(options, func(o rentaloptions.RentalOption) bool { return !o.HasSpotCapacity() })
+
+	var fresh []rentaloptions.RentalOption
+	current := make(map[string]bool, len(options))
+	for _, o := range options {
+		current[o.Key()] = true
+		if !c.seen[o.Key()] {
+			fresh = append(fresh, o)
+		}
+	}
+	c.seen = current
+
+	if c.query.json {
+		err = printJSON(out, options, !c.once)
+	} else {
+		body := c.query.renderSpot(options)
+		if !c.once {
+			body = c.query.watchHeader(out) + "\n\n" + body
+		}
+		err = println(out, body)
+	}
+	if err != nil || c.noNotify || len(fresh) == 0 {
+		return err
+	}
+	c.announce(ctx, errw, fresh)
+	return nil
+}
+
+func (c *spotCommander) announce(ctx context.Context, errw io.Writer, fresh []rentaloptions.RentalOption) {
+	message := describe(fresh)
+	if c.send(ctx, notificationTitle, message) == nil {
+		return
+	}
+	if !c.warned {
+		c.warned = true
+		_, _ = fmt.Fprintln(errw, "Desktop notifications are not available here (they need osascript on macOS or notify-send on Linux). Ringing the terminal bell instead.")
+	}
+	_, _ = fmt.Fprintf(errw, "%sSpot available: %s\n", terminalBell, message)
 }
 
 // describe names the first new option and counts the rest.

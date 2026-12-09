@@ -70,7 +70,7 @@ func TestSpotOnce(t *testing.T) {
 			var rec recorder
 
 			args := append([]string{"--api-url", srv.URL, "--once"}, tc.args...)
-			got := run(context.Background(), newSpotCmd(rec.send), args...)
+			got := run(context.Background(), newSpotCmd(&spotCommander{send: rec.send}), args...)
 			if got.err != nil {
 				t.Fatalf("Execute() = %v", got.err)
 			}
@@ -90,14 +90,14 @@ func TestSpotOnce(t *testing.T) {
 }
 
 func TestSpotNotifiesOnlyWhenCapacityNewlyAppears(t *testing.T) {
-	fastPolling(t)
 	spot := []api.RentalOption{rtxEightWithSpot()}
 	none := []api.RentalOption{}
 	// A failed poll in the middle must not make hb forget what it announced.
 	srv := newFakeAPI(t, spot, 502, spot, none, spot, spot)
 	var rec recorder
 
-	got := run(cancelAfter(t, srv, 6), newSpotCmd(rec.send), "--api-url", srv.URL, "--json", "--interval", "2ms")
+	cmd := newSpotCmd(&spotCommander{query: fastQuery(), send: rec.send})
+	got := run(cancelAfter(t, srv, 6), cmd, "--api-url", srv.URL, "--json", "--interval", "2ms")
 	if got.err != nil {
 		t.Fatalf("Execute() = %v", got.err)
 	}
@@ -113,7 +113,7 @@ func TestSpotRingsTheBellWhenNotificationsFail(t *testing.T) {
 	srv := newFakeAPI(t, []api.RentalOption{rtxEightWithSpot(), h100SpotCapacity()})
 	rec := recorder{err: errors.ErrUnsupported}
 
-	got := run(context.Background(), newSpotCmd(rec.send), "--api-url", srv.URL, "--once")
+	got := run(context.Background(), newSpotCmd(&spotCommander{send: rec.send}), "--api-url", srv.URL, "--once")
 	if got.err != nil {
 		t.Fatalf("Execute() = %v", got.err)
 	}

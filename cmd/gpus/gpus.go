@@ -2,6 +2,7 @@ package gpus
 
 import (
 	"context"
+	"io"
 	"slices"
 
 	"github.com/naja-go/naja"
@@ -12,58 +13,76 @@ import (
 
 const keyHint = "run `hb key set`, or set HYPERBOLIC_API_KEY"
 
-// NewGpusCmd creates the command that lists GPU configurations available to rent.
-func NewGpusCmd() *naja.Command {
-	var (
-		q     query
-		watch bool
-	)
-	cmd := &naja.Command{
-		Use:   "gpus",
-		Short: "Show GPU configurations available to rent, with prices",
-		Long: `Show GPU configurations available to rent, with prices.
+const gpusShortDesc = "Show GPU configurations available to rent, with prices"
+
+const gpusLongDesc = `Show GPU configurations available to rent, with prices.
 
 This needs no API key. Save one with hb key set to see spot prices and
 spot capacity, if the account has spot rentals.
 
 ON-DEMAND and SPOT show a GPU count where the provider reports one, and
 "yes" where it only reports that the option is in stock. Only options the
-API returns are shown, so a sold-out configuration can be missing.`,
+API returns are shown, so a sold-out configuration can be missing.`
+
+type gpusCommander struct {
+	query query
+	watch bool
+}
+
+// NewGpusCmd creates the command that lists GPU configurations available to rent.
+func NewGpusCmd() *naja.Command {
+	return newGpusCmd(&gpusCommander{})
+}
+
+func newGpusCmd(cmder *gpusCommander) *naja.Command {
+	cmd := &naja.Command{
+		Use:   "gpus",
+		Short: gpusShortDesc,
+		Long:  gpusLongDesc,
 		Example: `  hb gpus --gpu h100 --min-count 8
   hb gpus --json
   hb gpus --watch --interval 1m`,
 		Args: naja.NoArgs,
+		PreRunE: func(cmd *naja.Command, _ []string) error {
+			return cmder.prepare(cmd)
+		},
 		RunE: func(cmd *naja.Command, _ []string) error {
-			if err := q.prepare(cmd); err != nil {
-				return err
-			}
-			out := cmd.OutOrStdout()
-
-			show := func(ctx context.Context) error {
-				options, err := q.fetch(ctx)
-				if err != nil {
-					return err
-				}
-				if q.json {
-					return printJSON(out, options, watch)
-				}
-				body := q.renderGpus(options)
-				if watch {
-					body = q.watchHeader(out) + "\n\n" + body
-				}
-				return println(out, body)
-			}
-
-			if !watch {
-				return show(cmd.Context())
-			}
-			return poll(cmd.Context(), q.interval, cmd.ErrOrStderr(), show)
+			return cmder.run(cmd)
 		},
 	}
-	q.addFlags(cmd)
-	cmd.Flags().NewVar(&q.filter.SpotOnly, "spot", false, "only options offered on the spot term")
-	cmd.Flags().NewVar(&watch, "watch", false, "keep polling and reprint on each poll")
+	cmder.query.addFlags(cmd)
+	cmd.Flags().NewVar(&cmder.query.filter.SpotOnly, "spot", false, "only options offered on the spot term")
+	cmd.Flags().NewVar(&cmder.watch, "watch", false, "keep polling and reprint on each poll")
 	return cmd
+}
+
+func (c *gpusCommander) prepare(cmd *naja.Command) error {
+	return c.query.prepare(cmd)
+}
+
+func (c *gpusCommander) run(cmd *naja.Command) error {
+	show := func(ctx context.Context) error {
+		return c.show(ctx, cmd.OutOrStdout())
+	}
+	if !c.watch {
+		return show(cmd.Context())
+	}
+	return poll(cmd.Context(), c.query.interval, cmd.ErrOrStderr(), show)
+}
+
+func (c *gpusCommander) show(ctx context.Context, out io.Writer) error {
+	options, err := c.query.fetch(ctx)
+	if err != nil {
+		return err
+	}
+	if c.query.json {
+		return printJSON(out, options, c.watch)
+	}
+	body := c.query.renderGpus(options)
+	if c.watch {
+		body = c.query.watchHeader(out) + "\n\n" + body
+	}
+	return println(out, body)
 }
 
 func (q *query) renderGpus(options []rentaloptions.RentalOption) string {
