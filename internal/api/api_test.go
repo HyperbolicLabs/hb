@@ -95,6 +95,27 @@ func TestRentalOptionsUnreachable(t *testing.T) {
 	}
 }
 
+func TestHasSpotCapacity(t *testing.T) {
+	count := func(n int) *int { return &n }
+	for _, tc := range []struct {
+		name   string
+		option RentalOption
+		want   bool
+	}{
+		{"enough GPUs reported", RentalOption{GPUCount: 8, SpotAvailable: count(8)}, true},
+		{"too few GPUs reported", RentalOption{GPUCount: 8, SpotAvailable: count(7)}, false},
+		{"sold out, even though the option supports spot", RentalOption{GPUCount: 8, SupportsSpot: true, SpotAvailable: count(0)}, false},
+		{"supports spot with no count reported", RentalOption{GPUCount: 8, SupportsSpot: true}, true},
+		{"no spot at all", RentalOption{GPUCount: 8}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.option.HasSpotCapacity(); got != tc.want {
+				t.Errorf("HasSpotCapacity() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestFilterApply(t *testing.T) {
 	options := []RentalOption{
 		{GPUType: "rtx-6000-pro", GPUCount: 8, Region: "us-east-4", SupportsSpot: true},

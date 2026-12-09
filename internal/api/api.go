@@ -96,10 +96,14 @@ func (o RentalOption) MarshalJSON() ([]byte, error) {
 	return json.Marshal(plain(o))
 }
 
-// HasSpotCapacity reports spot capacity the API lists, whether or not this
-// caller is allowed to rent it.
+// HasSpotCapacity reports whether there is spot capacity for one rental,
+// whether or not this caller is allowed to rent it. A reported GPU count
+// decides it; without one, the API saying the option supports spot is trusted.
 func (o RentalOption) HasSpotCapacity() bool {
-	return o.SupportsSpot || (o.SpotAvailable != nil && *o.SpotAvailable >= o.GPUCount)
+	if o.SpotAvailable != nil {
+		return *o.SpotAvailable >= o.GPUCount
+	}
+	return o.SupportsSpot
 }
 
 // Key identifies the option across polls.
