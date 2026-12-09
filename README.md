@@ -2,11 +2,64 @@
 
 _**The Hyperbolic CLI**_
 
+A command-line client for the public Hyperbolic API. It is read-only: it shows
+what is available to rent and does not rent anything.
+
 ```sh
 make build
 ./build/hb --help
-./build/hb version
 ```
 
 `make build` embeds the Git version, commit SHA, and UTC build time.
 A plain `go build` reports `dev` with unknown commit and build time.
+
+## See what is available
+
+```sh
+hb gpus
+hb gpus --gpu h100 --min-count 8
+hb gpus --json
+hb gpus --watch --interval 1m
+```
+
+`hb gpus` needs no API key. Add `--api-url http://localhost:8080`, or set
+`HYPERBOLIC_API_URL`, to query a local API.
+
+## Save an API key
+
+A key adds spot prices and spot capacity, for accounts that have spot rentals.
+
+```sh
+hb key set       # paste your key at the hidden prompt; it is checked, then saved
+hb key           # show which key is in use (last 4 characters only)
+hb key remove    # delete the saved key
+```
+
+The key is saved to `~/.config/hyperbolic/config.json` (or under
+`XDG_CONFIG_HOME`), readable only by you. It is also read from a pipe, such as
+`pbpaste | hb key set`, and never taken as an argument. `HYPERBOLIC_API_KEY`,
+when set, is used instead of the saved key.
+
+## Watch for spot capacity
+
+```sh
+hb spot
+hb spot --gpu rtx --min-count 8 --interval 1m
+hb spot --once
+```
+
+`hb spot` polls until you press Ctrl+C and sends a desktop notification when
+spot capacity matching your filters appears. On macOS the notification is
+posted by Script Editor, so allow its notifications in System Settings if none
+appear. Pass `--no-notify` to only print.
+
+## Development
+
+```sh
+make check    # build, test and lint
+```
+
+The code is laid out as `cmd/<command>` for commands and `internal/` for the
+API client, config, notifications and terminal UI. See
+[docs/porting.md](docs/porting.md) for the conventions and for how this maps
+to the TypeScript CLI it was ported from.
