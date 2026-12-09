@@ -139,6 +139,9 @@ func (c *Client) VerifyKey(ctx context.Context) error {
 
 // get decodes the JSON response for path into out, or discards it when out is nil.
 func (c *Client) get(ctx context.Context, path string, out any) error {
+	if err := ValidateBaseURL(c.BaseURL); err != nil {
+		return err
+	}
 	endpoint, err := url.JoinPath(c.BaseURL, path)
 	if err != nil {
 		return err

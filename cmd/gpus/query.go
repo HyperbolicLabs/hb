@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"time"
 
@@ -52,12 +51,9 @@ func APIURLFlag(cmd *naja.Command, target *string) {
 	cmd.Flags().NewVar(target, "api-url", fallback, "API to query (env "+EnvAPIURL+")")
 }
 
-// ValidateAPIURL rejects a value that is not an absolute URL.
+// ValidateAPIURL requires HTTPS, except for loopback development servers.
 func ValidateAPIURL(raw string) error {
-	if u, err := url.Parse(raw); err != nil || u.Scheme == "" || u.Host == "" {
-		return fmt.Errorf("%q is not a valid API URL", raw)
-	}
-	return nil
+	return api.ValidateBaseURL(raw)
 }
 
 func (q *query) addFlags(cmd *naja.Command) {

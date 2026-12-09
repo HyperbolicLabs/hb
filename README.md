@@ -23,7 +23,9 @@ hb gpus --watch --interval 1m
 ```
 
 `hb gpus` needs no API key. Add `--api-url http://localhost:8080`, or set
-`HYPERBOLIC_API_URL`, to query a local API.
+`HYPERBOLIC_API_URL`, to query a local API. API URLs must use HTTPS; HTTP
+is accepted only for loopback hosts (`localhost`, `127.0.0.1`, or `::1`) so
+API keys are not sent unencrypted over the network.
 
 ## Save an API key
 
