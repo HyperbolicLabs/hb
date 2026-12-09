@@ -20,6 +20,10 @@ build: ## Builds the CLI at ./build/hb
 	@mkdir -p ./build
 	go build -ldflags "$(LDFLAGS)" -o ./build/hb .
 
+.PHONY: install
+install: ## Installs hb into Go's bin directory, so it is on your PATH
+	go install -ldflags "$(LDFLAGS)" .
+
 .PHONY: test
 test: ## Runs all tests
 	go test ./...

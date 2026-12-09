@@ -14,13 +14,15 @@ func TestRootCommand(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{"help", []string{"--help"}, []string{"The Hyperbolic CLI", "version"}},
+		{"banner", nil, []string{"Hyperbolic CLI", "Run hb --help"}},
+		{"help", []string{"--help"}, []string{"The Hyperbolic CLI", "gpus", "key", "spot", "version"}},
+		{"version flag", []string{"--version"}, []string{"dev\n"}},
 		{"version", []string{"version"}, []string{"Version: ", "Sha: ", "Built at: "}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			root := cmd.NewRootCmd()
-			root.SetArgs(tc.args)
+			root.SetArgs(append([]string{}, tc.args...))
 			root.SetOut(&stdout)
 			root.SetErr(&stderr)
 			if err := root.Execute(); err != nil {
@@ -35,5 +37,16 @@ func TestRootCommand(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestUnknownCommand(t *testing.T) {
+	var out bytes.Buffer
+	root := cmd.NewRootCmd()
+	root.SetArgs([]string{"bogus"})
+	root.SetOut(&out)
+	root.SetErr(&out)
+	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), `unknown command "bogus"`) {
+		t.Errorf("Execute() = %v", err)
 	}
 }
