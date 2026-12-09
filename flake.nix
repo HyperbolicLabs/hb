@@ -29,7 +29,7 @@
             shellHook = ''
               echo "~~~ HyperbolicLabs/hb Go development environment ~~~"
               echo ""
-              echo "Go version: $(go --version)"
+              echo "Go version: $(go version)"
               echo ""
               echo "Available make targets:"
               make help
