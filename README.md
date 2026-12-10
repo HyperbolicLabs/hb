@@ -85,5 +85,4 @@ subcommands live in separate files, and simple show/remove operations remain
 standalone functions. Tests can inject command-local state without mutating
 package globals.
 
-See [docs/porting.md](docs/porting.md) for the original port's mapping to the
-TypeScript CLI.
+[AGENTS.md](AGENTS.md) lists the rules for changing the code.
