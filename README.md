@@ -23,6 +23,12 @@ hb gpus --json
 hb gpus --watch --interval 1m
 ```
 
+The `hb gpus` table shows one row per GPU model, region, and machine type.
+It shows the largest size available for a single rental on each term (on-demand
+and spot), with a node count when the API provides enough detail. Prices are
+per GPU-hour, not for the whole rental. Use `--json` for every matching option,
+including smaller sizes and their full-rental hourly prices.
+
 `hb gpus` needs no API key. Add `--api-url http://localhost:8080`, or set
 `HYPERBOLIC_API_URL`, to query a local API. API URLs must use HTTPS; HTTP
 is accepted only for loopback hosts (`localhost`, `127.0.0.1`, or `::1`) so

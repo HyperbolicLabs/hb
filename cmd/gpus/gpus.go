@@ -20,9 +20,9 @@ const gpusLongDesc = `Show GPU configurations available to rent, with prices.
 This needs no API key. Save one with hb key set to see spot prices and
 spot capacity, if the account has spot rentals.
 
-ON-DEMAND and SPOT show a GPU count where the provider reports one, and
-"yes" where it only reports that the option is in stock. Only options the
-API returns are shown, so a sold-out configuration can be missing.`
+The table shows one row per GPU model, region, and machine type. It lists
+the largest rentable size and price per GPU-hour for each term separately.
+Use --json to see every matching rental option.`
 
 type gpusCommander struct {
 	query query
@@ -95,7 +95,7 @@ func (q *query) renderGpus(options []rentaloptions.RentalOption) string {
 	}
 
 	table := gpusTable(options, q.styled)
-	if slices.ContainsFunc(options, func(o rentaloptions.RentalOption) bool { return o.SupportsSpot }) {
+	if slices.ContainsFunc(options, rentableOnSpot) {
 		return table
 	}
 	hint := "Spot prices need an API key from an account with spot rentals: " + keyHint + "."

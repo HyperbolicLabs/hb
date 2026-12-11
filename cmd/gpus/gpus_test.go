@@ -71,6 +71,7 @@ type result struct {
 func run(ctx context.Context, cmd *naja.Command, args ...string) result {
 	var stdout, stderr bytes.Buffer
 	cmd.SetArgs(args)
+	cmd.SetIn(strings.NewReader(""))
 	cmd.SetOut(&stdout)
 	cmd.SetErr(&stderr)
 	cmd.SilenceUsage = true
@@ -92,25 +93,15 @@ func TestGpusTable(t *testing.T) {
 		options []api.RentalOption
 		want    string
 	}{
-		{
-			"a GPU count where the provider reports one, yes where it does not",
-			[]api.RentalOption{h100Single, rtxEight},
-			`GPU           COUNT  REGION     MACHINE            $/HR  $/GPU/HR  ON-DEMAND  SPOT $/HR  SPOT
-h100              1  us-east-1  virtual-machine   $3.49     $3.49  yes                -  -
-rtx-6000-pro      8  us-east-4  virtual-machine  $16.72     $2.09  218 GPUs           -  -`,
-		},
-		{"spot price and count of an option offered on spot", []api.RentalOption{rtxEightWithSpot()}, `218 GPUs +\$10\.32  192 GPUs$`},
-		{"spot capacity the caller cannot rent has no price", []api.RentalOption{unrentableSpot}, `218 GPUs +-  192 GPUs$`},
-		{"a disabled option is not available on demand", []api.RentalOption{disabled}, ` no +-  -$`},
-		{"a spot-only option has no on-demand price", []api.RentalOption{spotOnly}, `virtual-machine +- +-  - +\$10\.32  192 GPUs$`},
+		{"an enabled option can be rented without a capacity report", []api.RentalOption{h100Single}, `1 GPU +\$3\.49  - +-$`},
+		{"per-GPU prices and rentable sizes, not pool totals", []api.RentalOption{rtxEightWithSpot()}, `8 GPUs +\$2\.09  8 GPUs +\$1\.29$`},
+		{"spot capacity the caller cannot rent is not shown", []api.RentalOption{unrentableSpot}, `8 GPUs +\$2\.09  - +-$`},
+		{"a disabled option is not available on demand", []api.RentalOption{disabled}, `no +-  - +-$`},
+		{"a spot-only option has no on-demand price", []api.RentalOption{spotOnly}, `virtual-machine +- +-  8 GPUs +\$1\.29$`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := gpusTable(tc.options, false)
-			if strings.Contains(tc.want, "\n") {
-				if got != tc.want {
-					t.Errorf("table =\n%s\nwant\n%s", got, tc.want)
-				}
-			} else if !regexp.MustCompile(tc.want).MatchString(got) {
+			if !regexp.MustCompile(tc.want).MatchString(got) {
 				t.Errorf("table =\n%s\nwant a match for %q", got, tc.want)
 			}
 		})
@@ -118,15 +109,12 @@ rtx-6000-pro      8  us-east-4  virtual-machine  $16.72     $2.09  218 GPUs     
 }
 
 func TestGpusTableStyled(t *testing.T) {
-	low := rtxEight
-	low.TotalAvailable = ptr(15)
-
-	got := gpusTable([]api.RentalOption{h100Single, low}, true)
+	got := gpusTable([]api.RentalOption{h100Single, rtxEight}, true)
 	lines := strings.Split(got, "\n")
 	if !strings.Contains(lines[0], "╭") || !strings.Contains(lines[len(lines)-1], "╯") {
 		t.Errorf("table is not framed:\n%s", got)
 	}
-	for _, want := range []string{"\x1b[32myes", "\x1b[33m15 GPUs", "\x1b[1;36mCOUNT"} {
+	for _, want := range []string{"\x1b[32m1 GPU", "\x1b[32m8 GPUs", "\x1b[1;36mREGION"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("styled table does not contain %q:\n%q", want, got)
 		}
@@ -145,7 +133,7 @@ func TestGpus(t *testing.T) {
 	}{
 		{name: "table and a hint about spot without a key", response: []api.RentalOption{h100Single}, want: "Spot prices need an API key"},
 		{name: "tells a caller with a key that nothing is on spot for them", response: []api.RentalOption{h100Single}, key: "secret", want: "No spot prices: this account"},
-		{name: "no hint when spot is offered", response: []api.RentalOption{spot}, key: "secret", want: "$10.32"},
+		{name: "per-GPU price when spot is offered", response: []api.RentalOption{spot}, key: "secret", want: "$1.29"},
 		{name: "filters", response: []api.RentalOption{h100Single, rtxEight}, args: []string{"--gpu", "rtx", "--json"}, want: `"gpuType": "rtx-6000-pro"`},
 		{name: "nothing matches", response: []api.RentalOption{h100Single}, args: []string{"--gpu", "nope"}, want: "No matching GPU configurations"},
 		{name: "empty spot list without a key", response: []api.RentalOption{h100Single}, args: []string{"--spot"}, want: "No spot options."},
@@ -176,6 +164,68 @@ func TestGpus(t *testing.T) {
 				t.Errorf("Authorization = %q", srv.lastAuth.Load())
 			}
 		})
+	}
+}
+
+func TestGpusSummarizesLargestRentalsByLocation(t *testing.T) {
+	srv := newFakeAPI(t, json.RawMessage(`[
+		{"enabled":true,"gpuType":"h200","region":"us-east-1","machineType":"virtual-machine","gpuCount":256,"costPerHourCents":102400,"totalAvailable":256,"nodes":[{"gpuCount":8}]},
+		{"enabled":true,"gpuType":"h200","region":"us-east-1","machineType":"virtual-machine","gpuCount":256,"costPerHourCents":76800,"totalAvailable":256,"nodes":[{"gpuCount":8}]},
+		{"enabled":true,"gpuType":"h200","region":"us-east-1","machineType":"virtual-machine","gpuCount":8,"costPerHourCents":2400,"supportsSpot":true,"spotAvailable":64,"spotCostPerHourCents":800},
+		{"enabled":true,"gpuType":"h200","region":"us-east-1","machineType":"virtual-machine","gpuCount":64,"costPerHourCents":19200,"supportsSpot":true,"spotAvailable":64,"spotCostPerHourCents":9600,"nodes":[{"gpuCount":8}]},
+		{"enabled":true,"gpuType":"h200","region":"us-east-1","machineType":"virtual-machine","gpuCount":512,"costPerHourCents":51200,"totalAvailable":256},
+		{"gpuType":"h200","region":"us-east-1","machineType":"virtual-machine","gpuCount":1024,"costPerHourCents":102400},
+		{"enabled":true,"gpuType":"h200","region":"us-east-1","machineType":"bare-metal","gpuCount":32,"costPerHourCents":6400},
+		{"enabled":true,"gpuType":"h200","region":"us-east-2","machineType":"virtual-machine","gpuCount":16,"costPerHourCents":4800,"totalAvailable":256},
+		{"enabled":true,"gpuType":"h200","region":"us-east-2","machineType":"virtual-machine","gpuCount":128,"spotOnly":true,"supportsSpot":true,"spotCostPerHourCents":12800}
+	]`))
+	tests := []struct {
+		name string
+		args []string
+		rows []string
+	}{
+		{"one row per GPU, region and machine type", nil, []string{
+			"h200 us-east-1 bare-metal 32 GPUs $2.00 - -",
+			"h200 us-east-1 virtual-machine 256 GPUs (32 nodes) $3.00 64 GPUs (8 nodes) $1.50",
+			"h200 us-east-2 virtual-machine 16 GPUs $3.00 128 GPUs $1.00",
+		}},
+		{"filter before summarizing", []string{"--region", "us-east-1", "--min-count", "64", "--spot"}, []string{
+			"h200 us-east-1 virtual-machine 64 GPUs (8 nodes) $3.00 64 GPUs (8 nodes) $1.50",
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := append([]string{"--api-url", srv.URL}, tt.args...)
+			got := run(context.Background(), NewGpusCmd(), args...)
+			if got.err != nil {
+				t.Fatal(got.err)
+			}
+			lines := strings.Split(strings.TrimSpace(got.stdout), "\n")
+			if len(lines) != len(tt.rows)+1 {
+				t.Fatalf("table =\n%s\nwant %d data rows", got.stdout, len(tt.rows))
+			}
+			for i, want := range tt.rows {
+				if row := strings.Join(strings.Fields(lines[i+1]), " "); row != want {
+					t.Errorf("row = %q, want %q", row, want)
+				}
+			}
+		})
+	}
+}
+
+func TestGpusJSONKeepsAllMatchingSizes(t *testing.T) {
+	const response = `[{"enabled":true,"gpuType":"h100","gpuCount":1,"region":"us-east-1","unknownField":"preserved"},{"enabled":true,"gpuType":"h100","gpuCount":8,"region":"us-east-1","costPerHourCents":2400}]`
+	srv := newFakeAPI(t, json.RawMessage(response))
+	got := run(context.Background(), NewGpusCmd(), "--api-url", srv.URL, "--json")
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, []byte(got.stdout)); err != nil {
+		t.Fatal(err)
+	}
+	if compact.String() != response {
+		t.Errorf("JSON = %s, want %s", &compact, response)
 	}
 }
 

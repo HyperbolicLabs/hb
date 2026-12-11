@@ -54,6 +54,37 @@ func (o RentalOption) MarshalJSON() ([]byte, error) {
 	return json.Marshal(plain(o))
 }
 
+// NodeCount returns the rental's node count, or zero if the option does not
+// provide enough information. Some providers describe identical nodes with
+// a single spec even for multi-node rentals.
+func (o RentalOption) NodeCount() int {
+	var specs struct {
+		Nodes []struct {
+			GPUCount int `json:"gpuCount"`
+		} `json:"nodes"`
+	}
+	if len(o.raw) == 0 || json.Unmarshal(o.raw, &specs) != nil || len(specs.Nodes) == 0 {
+		return 0
+	}
+	if len(specs.Nodes) == 1 {
+		if perNode := specs.Nodes[0].GPUCount; perNode > 0 && o.GPUCount%perNode == 0 {
+			return o.GPUCount / perNode
+		}
+		return 0
+	}
+	remaining := o.GPUCount
+	for _, node := range specs.Nodes {
+		if node.GPUCount <= 0 || node.GPUCount > remaining {
+			return 0
+		}
+		remaining -= node.GPUCount
+	}
+	if remaining == 0 {
+		return len(specs.Nodes)
+	}
+	return 0
+}
+
 // HasSpotCapacity reports whether there is spot capacity for one rental,
 // whether or not this caller is allowed to rent it. A reported GPU count
 // decides it; without one, the API saying the option supports spot is trusted.
