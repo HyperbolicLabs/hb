@@ -2,10 +2,13 @@ package client
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 )
 
 func TestValidateBaseURL(t *testing.T) {
@@ -62,5 +65,25 @@ func TestClientHeadersAndNoRetries(t *testing.T) {
 				t.Errorf("sent %d requests, want one attempt per poll", requests)
 			}
 		})
+	}
+}
+
+func TestUnreachable(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	addr := server.URL
+	server.Close() // nothing listens there now, so the connection is refused
+
+	c, err := New(addr, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Rentals.ListActive(context.Background(), hyperbolic.ListActiveRentalsParams{})
+	host, cause, ok := Unreachable(err)
+	if !ok || host != strings.TrimPrefix(addr, "http://") || cause == nil {
+		t.Fatalf("Unreachable(%v) = %q, %v, %t", err, host, cause, ok)
+	}
+
+	if _, _, ok := Unreachable(errors.New("HTTP 500")); ok {
+		t.Error("an API error was reported as unreachable")
 	}
 }

@@ -2,7 +2,10 @@
 package client
 
 import (
+	"errors"
+	"net"
 	"net/http"
+	"net/url"
 	"time"
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
@@ -23,4 +26,23 @@ func New(baseURL, apiKey string) (*hyperbolic.Client, error) {
 func ValidateBaseURL(raw string) error {
 	_, err := New(raw, "")
 	return err
+}
+
+// Unreachable reports whether err means the API could not be reached at all:
+// no network, a failed DNS lookup, a refused connection, or a timeout. It
+// returns the host hb tried and the network error behind it.
+func Unreachable(err error) (host string, cause error, ok bool) {
+	var urlErr *url.Error
+	if !errors.As(err, &urlErr) {
+		return "", nil, false
+	}
+	var dnsErr *net.DNSError
+	var opErr *net.OpError
+	if !errors.As(urlErr.Err, &dnsErr) && !errors.As(urlErr.Err, &opErr) && !urlErr.Timeout() {
+		return "", nil, false
+	}
+	if u, err := url.Parse(urlErr.URL); err == nil {
+		host = u.Host
+	}
+	return host, urlErr.Err, true
 }
