@@ -6,11 +6,26 @@ A command-line client for the public Hyperbolic API. It shows what is
 available to rent, rents GPU machines, reaches them over SSH, and terminates
 them.
 
+## Install from a release
+
+`hb` releases support Linux and macOS on ARM64 and x86-64. This is a private
+repository, so authenticate `gh` with a GitHub account that can read it:
+
 ```sh
-make build
-./build/hb --help
+gh auth login
+gh release download --repo HyperbolicLabs/hb --pattern install.sh -O - | sh
 ```
 
+The installer downloads the latest release for your platform, verifies its
+SHA-256 checksum, and installs it to `~/.local/bin/hb`. Set `HB_BIN_DIR` to
+install elsewhere. To install a specific release, pass its tag to both:
+
+```sh
+gh release download v0.1.0 --repo HyperbolicLabs/hb --pattern install.sh -O - |
+  HB_VERSION=v0.1.0 sh
+```
+
+To build from source instead, run `make build` and `./build/hb --help`.
 `make build` embeds the Git version, commit SHA, and UTC build time.
 A plain `go build` reports `dev` with unknown commit and build time.
 
@@ -165,6 +180,27 @@ The CLI does not retry writes. If creation reports an unknown outcome (exit
 status 3), run `hb volume list --output json` against the same API and look for
 the submitted label and region. A missing match does not prove creation failed;
 verify the result before making another request to avoid duplicate charges.
+
+## Build and publish releases
+
+`make release` builds every release asset into `bin/`. Each step is its own
+target, so you can run one on its own:
+
+| Target | Output |
+| --- | --- |
+| `release-linux-amd64`, `release-linux-arm64`, `release-darwin-amd64`, `release-darwin-arm64` | `bin/hb_<os>_<arch>`, a static (CGO-free) binary |
+| `release-checksums` | `bin/checksums.txt`, SHA-256 sums of the binaries |
+| `release-installer` | `bin/install.sh` |
+
+`make release VERSION=v0.1.0` embeds that version. Nothing is published.
+
+To publish, create a GitHub Release from a tag on `main`. The `release.yml`
+workflow runs `make release` at that tag inside the Nix development flake,
+saves `bin/` as the `hb-<tag>` Actions artifact, then attaches its files to
+the release. Wait for the workflow to finish before announcing the release.
+If the upload fails, rerun the workflow, or run
+`gh workflow run release.yml --ref v0.1.0` for the existing tag. Releases must
+allow assets to be added after publication.
 
 ## Development
 
