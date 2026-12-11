@@ -8,6 +8,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
+
 	"github.com/HyperbolicLabs/hb/cmd"
 	"github.com/HyperbolicLabs/hb/internal/client"
 	"github.com/HyperbolicLabs/hb/internal/ui"
@@ -27,6 +29,10 @@ func main() {
 	var coded interface{ ExitCode() int }
 	if errors.As(err, &coded) && coded.ExitCode() > 0 {
 		os.Exit(coded.ExitCode())
+	}
+	if hyperbolic.IsOutcomeUnknown(err) {
+		ui.Fail(os.Stderr, err.Error(), "")
+		os.Exit(3)
 	}
 	if host, cause, ok := client.Unreachable(err); ok {
 		ui.Fail(os.Stderr, "Could not reach the Hyperbolic API at "+host+". Check your internet connection.", cause.Error())

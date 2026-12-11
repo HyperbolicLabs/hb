@@ -5,6 +5,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/cmd/account"
 	"github.com/HyperbolicLabs/hb/cmd/gpus"
 	"github.com/HyperbolicLabs/hb/cmd/key"
 	"github.com/HyperbolicLabs/hb/cmd/rentals"
@@ -37,6 +38,7 @@ Environment:
 	root.SetVersionTemplate("{{.Version}}\n")
 
 	root.AddCommand(
+		account.NewAccountCmd(),
 		gpus.NewGpusCmd(),
 		gpus.NewSpotCmd(),
 		key.NewKeyCmd(),

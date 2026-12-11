@@ -53,6 +53,23 @@ Saving or removing a key preserves other file settings and never saves environme
 or flag overrides. Missing or malformed JSON is treated as an empty config for
 compatibility with the original CLI; filesystem errors are reported.
 
+## Inspect your account
+
+```sh
+hb account                    # show account command help
+hb account whoami             # show the user authenticated by the API key
+hb account balance            # show the credit balance and maximum overdraft
+hb account api-keys           # list remote API key metadata, never the secrets
+hb account balance --output json
+```
+
+Use `hb key set` or `HYPERBOLIC_API_KEY` to supply a credential. These account
+commands only read from the API; `hb key` still manages the local credential.
+All three subcommands accept `--api-url` and `--output json`. In JSON, `whoami`
+includes the user's `id` and `email`, `balance` reports `balanceCents` and
+`maxOverdraftCents` in cents (text shows USD), and `api-keys` returns an array
+with metadata such as `publicId`, `last4`, `createdAt`, and `revokedAt`.
+
 ## Watch for spot capacity
 
 ```sh
