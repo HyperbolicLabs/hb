@@ -7,6 +7,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
+
 	"github.com/HyperbolicLabs/hb/cmd"
 )
 
@@ -15,6 +17,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := cmd.NewRootCmd().ExecuteContext(ctx)
 	stop()
+	if hyperbolic.IsOutcomeUnknown(err) {
+		os.Exit(3)
+	}
 	if err != nil {
 		os.Exit(1)
 	}
