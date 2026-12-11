@@ -113,6 +113,9 @@ func (c *upCommander) prepare(cmd *naja.Command) error {
 	default:
 		return fmt.Errorf("--type must be vm or bare-metal, not %q", c.machine)
 	}
+	if err := c.session.prepare(cmd); err != nil {
+		return err
+	}
 	c.publicKey = ""
 	if c.sshKey != "" {
 		key, err := readPublicKey(c.sshKey)
@@ -123,9 +126,6 @@ func (c *upCommander) prepare(cmd *naja.Command) error {
 	}
 	if c.label == "" || !cmd.Flags().Changed("label") {
 		c.label = randomLabel()
-	}
-	if err := c.session.prepare(cmd); err != nil {
-		return err
 	}
 	c.session.styled = !c.json && ui.Styled(cmd.ErrOrStderr())
 	return nil

@@ -144,7 +144,14 @@ func (c *conn) endpoint(ctx context.Context, id string) (hyperbolic.SSHEndpoint,
 	if err != nil {
 		return hyperbolic.SSHEndpoint{}, err
 	}
-	return rental.Endpoint(r, c.node)
+	ep, err := rental.Endpoint(r, c.node)
+	if err != nil {
+		return ep, err
+	}
+	if err := sshcmd.ValidateEndpoint(ep); err != nil {
+		return hyperbolic.SSHEndpoint{}, fmt.Errorf("rental %q node %d: %w", id, c.node, err)
+	}
+	return ep, nil
 }
 
 func (c *conn) options(batch bool) (sshcmd.Options, error) {

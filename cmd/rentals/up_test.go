@@ -116,6 +116,18 @@ func TestUpFlagErrors(t *testing.T) {
 	}
 }
 
+func TestUpRejectsUnsafeURLBeforeReadingSSHKeyFile(t *testing.T) {
+	srv := newServer(t)
+	missingKey := filepath.Join(t.TempDir(), "nonexistent.pub")
+	got := run(t.Context(), fastUp(), "--gpu", "h100", "--api-url", "http://api.example.test", "--ssh-key", missingKey)
+	if got.err == nil || !strings.Contains(got.err.Error(), "not a valid API URL") || strings.Contains(got.err.Error(), missingKey) {
+		t.Fatalf("up = %v, want invalid URL without attempting to read the key file", got.err)
+	}
+	if n := requests(srv); n != 0 {
+		t.Errorf("sent %d API requests, want none", n)
+	}
+}
+
 func TestUpSavesANewSSHKeyOnce(t *testing.T) {
 	srv := newServer(t)
 	pub := filepath.Join(t.TempDir(), "id_ed25519.pub")

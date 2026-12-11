@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
@@ -65,6 +66,34 @@ func TestClientHeadersAndNoRetries(t *testing.T) {
 				t.Errorf("sent %d requests, want one attempt per poll", requests)
 			}
 		})
+	}
+}
+
+func TestCreateDoesNotReplayAfterRedirect(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.URL.Path == "/redirected" {
+			t.Error("sent a second create request to the redirect target")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		http.Redirect(w, r, "/redirected", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	c, err := New(srv.URL, "test-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Rentals.Create(t.Context(), hyperbolic.CreateRentalParams{
+		RentalType: hyperbolic.RentalTypeVirtualMachine,
+		GPUCount:   1,
+	})
+	if !hyperbolic.IsOutcomeUnknown(err) {
+		t.Errorf("Create() = %v, want unknown outcome", err)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Errorf("sent %d requests, want one", got)
 	}
 }
 

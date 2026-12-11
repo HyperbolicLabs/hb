@@ -3,6 +3,9 @@ package rentals
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,6 +56,19 @@ func TestSSHNeedsARunningRental(t *testing.T) {
 	got = run(context.Background(), newSSHCmd(&sshCommander{}), "--node", "1", running)
 	if got.err == nil || !strings.Contains(got.err.Error(), "--node must be 0 to 0") {
 		t.Fatalf("ssh --node 1 = %v", got.err)
+	}
+}
+
+func TestSSHRejectsInvalidEndpointBeforeLaunching(t *testing.T) {
+	newServer(t)
+	log := fakeSSH(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"state":"active","rental":{"rentalId":"rnt_1","status":"Running","sshEndpoints":[{"user":"-invalid","host":"203.0.113.10","port":22}]}}`)
+	}))
+	defer srv.Close()
+	got := run(t.Context(), newSSHCmd(&sshCommander{}), "--api-url", srv.URL, "rnt_1")
+	if got.err == nil || !strings.Contains(got.err.Error(), "invalid SSH endpoint") || loggedArgs(t, log) != nil {
+		t.Fatalf("ssh with an invalid endpoint = %v; expected rejection before launching ssh", got.err)
 	}
 }
 

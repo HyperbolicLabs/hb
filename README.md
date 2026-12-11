@@ -81,9 +81,10 @@ hb rent down "$id"                    # terminate it; asks first, or pass --yes
 hb rent up --gpu h100 --spot          # rent at the spot price instead
 ```
 
-`up` never retries a failed request, so it cannot rent twice. A rental bills
-until `hb rent down`. The SSH commands use the `ssh` and `scp` on your PATH;
-pass `-i` for a key and `--node` for a node of a multi-node rental.
+`up` never resubmits a create request. If it can't tell whether the rental
+was created, check `hb rent ls` for its label before running `up` again. A
+rental bills until it ends. The SSH commands use the `ssh` and `scp` on your
+PATH; pass `-i` for a key and `--node` for a node of a multi-node rental.
 
 ## Development
 

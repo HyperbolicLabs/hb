@@ -8,15 +8,33 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 )
+
+var (
+	sshUser = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
+	dnsName = regexp.MustCompile(`^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.?$`)
+)
+
+// ValidateEndpoint checks API-supplied fields before passing them to OpenSSH.
+// A user or host must be data, not an option or a shell fragment in an SSH config expansion.
+func ValidateEndpoint(ep hyperbolic.SSHEndpoint) error {
+	addr, err := netip.ParseAddr(ep.Host)
+	ip := err == nil && addr.Zone() == ""
+	if (!ip && (len(ep.Host) > 253 || !dnsName.MatchString(ep.Host))) || !sshUser.MatchString(ep.User) || ep.Port < 1 || ep.Port > 65535 {
+		return errors.New("API returned an invalid SSH endpoint (host, user or port)")
+	}
+	return nil
+}
 
 // Options are the settings every ssh and scp call shares.
 type Options struct {
@@ -116,6 +134,9 @@ func Run(ctx context.Context, program string, args []string, in io.Reader, out, 
 // Ready reports whether ep answers with an SSH banner. A rental is Running
 // before its SSH server is up.
 func Ready(ctx context.Context, ep hyperbolic.SSHEndpoint) bool {
+	if ValidateEndpoint(ep) != nil {
+		return false
+	}
 	const timeout = 5 * time.Second
 	dialer := net.Dialer{Timeout: timeout}
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(ep.Host, strconv.Itoa(ep.Port)))
