@@ -2,7 +2,10 @@
 package client
 
 import (
+	"errors"
+	"net"
 	"net/http"
+	"net/url"
 	"time"
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
@@ -13,14 +16,43 @@ func New(baseURL, apiKey string) (*hyperbolic.Client, error) {
 	return hyperbolic.NewClient(apiKey,
 		hyperbolic.WithBaseURL(baseURL),
 		hyperbolic.WithUserAgent("hyperbolic-cli"),
-		hyperbolic.WithHTTPClient(&http.Client{Timeout: 15 * time.Second}),
+		hyperbolic.WithHTTPClient(&http.Client{Timeout: 15 * time.Second, CheckRedirect: checkRedirect}),
 		// Availability calls fan out to providers. The polling loop owns retries.
 		hyperbolic.WithRetryPolicy(hyperbolic.NoRetries()),
 	)
+}
+
+func checkRedirect(_ *http.Request, via []*http.Request) error {
+	// Go can replay a POST on a 307 or 308 even when SDK retries are off.
+	// The first server may have acted, so let the SDK report an unknown outcome.
+	if via[0].Method != http.MethodGet && via[0].Method != http.MethodHead {
+		return errors.New("refusing to follow a redirect after a mutation")
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
 }
 
 // ValidateBaseURL uses the SDK's HTTPS policy, which permits HTTP only on loopback.
 func ValidateBaseURL(raw string) error {
 	_, err := New(raw, "")
 	return err
+}
+
+// Unreachable reports whether err means the API could not be reached at all.
+func Unreachable(err error) (host string, cause error, ok bool) {
+	var urlErr *url.Error
+	if !errors.As(err, &urlErr) {
+		return "", nil, false
+	}
+	var dnsErr *net.DNSError
+	var opErr *net.OpError
+	if !errors.As(urlErr.Err, &dnsErr) && !errors.As(urlErr.Err, &opErr) && !urlErr.Timeout() {
+		return "", nil, false
+	}
+	if u, err := url.Parse(urlErr.URL); err == nil {
+		host = u.Host
+	}
+	return host, urlErr.Err, true
 }

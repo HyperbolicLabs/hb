@@ -2,8 +2,9 @@
 
 _**The Hyperbolic CLI**_
 
-A command-line client for the public Hyperbolic API. It is read-only: it shows
-what is available to rent and does not rent anything.
+A command-line client for the public Hyperbolic API. It shows what is
+available to rent, rents GPU machines, reaches them over SSH, and terminates
+them.
 
 ```sh
 make build
@@ -65,6 +66,26 @@ spot capacity matching your filters appears. On macOS the notification is
 posted by Script Editor, so allow its notifications in System Settings if none
 appear. Pass `--no-notify` to only print.
 
+## Rent a machine and use it
+
+`hb rent` is short for `hb rentals`. These commands need an API key.
+
+```sh
+id=$(hb rent up --gpu h100 --wait)   # rent, then wait until it accepts SSH
+hb rent ls                            # your active rentals
+hb rent exec "$id" -- nvidia-smi      # run a command; hb exits with its status
+hb rent ssh "$id"                     # open a shell
+hb rent forward "$id" 8000            # reach port 8000 on it at localhost:8000
+hb rent cp train.py "$id":            # copy files; -r for directories
+hb rent down "$id"                    # terminate it; asks first, or pass --yes
+hb rent up --gpu h100 --spot          # rent at the spot price instead
+```
+
+`up` never resubmits a create request. If it can't tell whether the rental
+was created, check `hb rent ls` for its label before running `up` again. A
+rental bills until it ends. The SSH commands use the `ssh` and `scp` on your
+PATH; pass `-i` for a key and `--node` for a node of a multi-node rental.
+
 ## Development
 
 ```sh
@@ -72,7 +93,8 @@ make check    # build, test and lint
 ```
 
 The code is laid out as `cmd/<command>` for commands and `internal/` for
-SDK setup, rental-option presentation, config, notifications and terminal UI.
+SDK setup, rental-option presentation, rental lookups, running ssh and scp,
+config, notifications and terminal UI.
 API requests use [hyperbolic-go](https://github.com/HyperbolicLabs/hyperbolic-go)
 with a 15-second timeout and one attempt per poll. Rental-option JSON retains
 fields not yet exposed by the SDK's typed models, including spot pricing.
