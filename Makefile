@@ -38,3 +38,30 @@ lint: ## Runs golangci-lint
 
 .PHONY: check
 check: build test lint ## Runs all checks
+
+##@ Release
+
+RELEASE_DIR := build
+RELEASE_PLATFORMS := linux-amd64 linux-arm64 darwin-amd64 darwin-arm64
+RELEASE_BUILDS := $(addprefix release-,$(RELEASE_PLATFORMS))
+RELEASE_BINARIES := $(foreach platform,$(RELEASE_PLATFORMS),hb_$(subst -,_,$(platform)))
+SHA256SUM := $(shell command -v sha256sum >/dev/null 2>&1 && echo sha256sum || echo shasum -a 256)
+
+.PHONY: release
+release: $(RELEASE_BUILDS) release-checksums release-installer ## Builds every release asset under ./build
+
+# release-<os>-<arch> cross-builds one static binary, e.g. build/hb_linux_amd64.
+.PHONY: $(RELEASE_BUILDS)
+$(RELEASE_BUILDS): release-%:
+	@mkdir -p $(RELEASE_DIR)
+	CGO_ENABLED=0 GOOS=$(word 1,$(subst -, ,$*)) GOARCH=$(word 2,$(subst -, ,$*)) \
+		go build -trimpath -ldflags "$(LDFLAGS)" -o $(RELEASE_DIR)/hb_$(subst -,_,$*) .
+
+.PHONY: release-checksums
+release-checksums: $(RELEASE_BUILDS) ## Writes SHA-256 sums of the binaries to ./build/checksums.txt
+	cd $(RELEASE_DIR) && $(SHA256SUM) $(RELEASE_BINARIES) > checksums.txt
+
+.PHONY: release-installer
+release-installer: ## Copies install.sh into ./build
+	@mkdir -p $(RELEASE_DIR)
+	cp install.sh $(RELEASE_DIR)/install.sh

@@ -166,6 +166,27 @@ status 3), run `hb volume list --output json` against the same API and look for
 the submitted label and region. A missing match does not prove creation failed;
 verify the result before making another request to avoid duplicate charges.
 
+## Build and publish releases
+
+`make release` builds every release asset into `build/`. Each step is its own
+target, so you can run one on its own:
+
+| Target | Output |
+| --- | --- |
+| `release-linux-amd64`, `release-linux-arm64`, `release-darwin-amd64`, `release-darwin-arm64` | `build/hb_<os>_<arch>`, a static (CGO-free) binary |
+| `release-checksums` | `build/checksums.txt`, SHA-256 sums of the binaries |
+| `release-installer` | `build/install.sh` |
+
+`make release VERSION=v0.1.0` embeds that version. Nothing is published.
+
+To publish, create a GitHub Release from a tag on `main`. The `release.yaml`
+workflow runs `make release` at that tag inside the Nix development flake,
+saves `build/` as the `hb-<tag>` Actions artifact, then attaches its files to
+the release. Wait for the workflow to finish before announcing the release.
+If the upload fails, rerun the workflow, or run
+`gh workflow run release.yaml --ref v0.1.0` for the existing tag. Releases must
+allow assets to be added after publication.
+
 ## Development
 
 ```sh
