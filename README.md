@@ -130,6 +130,42 @@ was created, check `hb rent ls` for its label before running `up` again. A
 rental bills until it ends. The SSH commands use the `ssh` and `scp` on your
 PATH; pass `-i` for a key and `--node` for a node of a multi-node rental.
 
+## Network storage volumes
+
+Volume commands require an API key. Use `hb volume` for help and
+`hb volume options` to see regions, maximum sizes and prices in US cents per
+GB-hour. Then select a region and size explicitly:
+
+```sh
+hb volume create --region us-central-1 --size-gb 256 --label training-data
+hb volume list --output json
+# Set volume_id to the storageVolumeId returned by create or list.
+hb volume update "$volume_id" --size-gb 512
+hb volume update "$volume_id" --label training-data-v2
+# Set rental_id to the ID of an eligible bare-metal rental.
+hb volume attach "$volume_id" --rental "$rental_id"
+hb volume terminate "$volume_id"
+```
+
+Creation uses 256 GB increments. If you omit `--label`, the CLI generates a
+unique label and shows it on stderr before submission. Creation and resizing
+can change hourly storage charges. Termination permanently deletes the volume
+and its data. These three operations prompt in a terminal; pass `--yes` in a
+script or with `--output json`. A label-only update does not require confirmation.
+
+Write responses acknowledge the request, not completion. Check `hb volume list`
+for the current status and attachments. `--output json` returns the SDK response:
+options and list return arrays; volume records and write responses use
+`storageVolumeId` and, where available, `sizeInGb` and `attachedRentalIds`. A
+write acknowledged without a response body prints `null`.
+Prices use `costPerGbHourCents` for options and `costPerHourCents` for owned
+volumes.
+
+The CLI does not retry writes. If creation reports an unknown outcome (exit
+status 3), run `hb volume list --output json` against the same API and look for
+the submitted label and region. A missing match does not prove creation failed;
+verify the result before making another request to avoid duplicate charges.
+
 ## Development
 
 ```sh
