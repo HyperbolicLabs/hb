@@ -11,6 +11,7 @@ import (
 	"github.com/HyperbolicLabs/hb/cmd/rentals"
 	"github.com/HyperbolicLabs/hb/cmd/sshkey"
 	"github.com/HyperbolicLabs/hb/cmd/version"
+	"github.com/HyperbolicLabs/hb/cmd/volume"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 	"github.com/HyperbolicLabs/hb/pkg/utils"
 )
@@ -46,6 +47,7 @@ Environment:
 		rentals.NewRentalsCmd(),
 		sshkey.NewSSHKeyCmd(),
 		version.NewVersionCmd(),
+		volume.NewVolumeCmd(),
 	)
 	return root
 }
