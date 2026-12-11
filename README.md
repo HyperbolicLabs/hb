@@ -190,7 +190,7 @@ allow assets to be added after publication.
 ## Development
 
 ```sh
-make check    # build, test and lint
+make check    # format, tidy, lint, test and build
 ```
 
 The code is laid out as `cmd/<command>` for commands and `internal/` for

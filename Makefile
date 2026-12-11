@@ -32,12 +32,20 @@ test: ## Runs all tests
 format: ## Formats Go imports
 	golangci-lint fmt
 
+.PHONY: format-check
+format-check: ## Fails if any Go file needs formatting
+	golangci-lint fmt --diff
+
+.PHONY: tidy-check
+tidy-check: ## Fails if go.mod or go.sum need tidying
+	go mod tidy -diff
+
 .PHONY: lint
 lint: ## Runs golangci-lint
 	golangci-lint run
 
 .PHONY: check
-check: build test lint ## Runs all checks
+check: format-check tidy-check lint test build ## Runs all checks
 
 ##@ Release
 
