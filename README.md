@@ -70,6 +70,33 @@ includes the user's `id` and `email`, `balance` reports `balanceCents` and
 `maxOverdraftCents` in cents (text shows USD), and `api-keys` returns an array
 with metadata such as `publicId`, `last4`, `createdAt`, and `revokedAt`.
 
+## Manage account SSH public keys
+
+`hb ssh-key` prints help. Its subcommands require an API key and do not change
+which API key `hb` uses. Add only an OpenSSH public key file (usually `.pub`),
+never its private key. Use the numeric key ID printed by `add` or `list`:
+
+```sh
+hb ssh-key list
+hb ssh-key add ~/.ssh/id_ed25519.pub --name laptop
+hb ssh-key rename 42 --name workstation
+hb ssh-key attach 42 --rental "$rental_id"
+hb ssh-key list --rental "$rental_id"
+hb ssh-key detach 42 --rental "$rental_id" --yes
+hb ssh-key remove 42 --yes
+```
+
+Attach and detach require a running or pending VM that supports SSH key updates.
+Detaching can prevent new SSH logins with that key, but does not delete it from
+your account. A key attached to a live rental cannot be removed. `detach` and
+`remove` prompt in a terminal; pass `--yes` when noninteractive or using JSON.
+
+All six operations accept `--output json`. `list` returns an array, and the
+write commands return an object. `id` is the numeric key ID; attach and detach
+also return `rentalId` and `success`. If `add` reports an uncertain outcome, run
+`hb ssh-key list` against the same API and look for the reported fingerprint
+before trying again. A missing match does not prove the original request failed.
+
 ## Watch for spot capacity
 
 ```sh

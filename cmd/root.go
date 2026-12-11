@@ -9,6 +9,7 @@ import (
 	"github.com/HyperbolicLabs/hb/cmd/gpus"
 	"github.com/HyperbolicLabs/hb/cmd/key"
 	"github.com/HyperbolicLabs/hb/cmd/rentals"
+	"github.com/HyperbolicLabs/hb/cmd/sshkey"
 	"github.com/HyperbolicLabs/hb/cmd/version"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 	"github.com/HyperbolicLabs/hb/pkg/utils"
@@ -43,6 +44,7 @@ Environment:
 		gpus.NewSpotCmd(),
 		key.NewKeyCmd(),
 		rentals.NewRentalsCmd(),
+		sshkey.NewSSHKeyCmd(),
 		version.NewVersionCmd(),
 	)
 	return root

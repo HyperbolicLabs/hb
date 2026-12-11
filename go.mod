@@ -15,6 +15,7 @@ require (
 	github.com/naja-go/ophio/providers/confmap v0.0.0-20261204175619-cb57dfb8c177
 	github.com/naja-go/ophio/providers/env v0.0.0-20261204175619-cb57dfb8c177
 	github.com/naja-go/ophio/providers/file v0.0.0-20261204175619-cb57dfb8c177
+	golang.org/x/crypto v0.55.0
 )
 
 require (
