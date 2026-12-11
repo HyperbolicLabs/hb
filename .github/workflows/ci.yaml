@@ -19,8 +19,19 @@ defaults:
 
 jobs:
   check:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Format, target: format-check }
+          - { name: Tidy, target: tidy-check }
+          - { name: Lint, target: lint }
+          - { name: Test, target: test }
+          - { name: Build, target: build }
+          - { name: Release build, target: release }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,20 +43,5 @@ jobs:
       - name: Load the development flake
         run: go version
 
-      - name: Format
-        run: make format-check
-
-      - name: Tidy
-        run: make tidy-check
-
-      - name: Lint
-        run: make lint
-
-      - name: Test
-        run: make test
-
-      - name: Build
-        run: make build
-
-      - name: Build release binaries
-        run: make release
+      - name: make ${{ matrix.target }}
+        run: make ${{ matrix.target }}
