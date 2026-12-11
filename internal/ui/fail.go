@@ -6,8 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Fail writes an error for a person to read. Styled, it gets a red mark, and
-// the detail sits under it, faint. Plain, it reads "Error: message".
+// Fail writes an error, with an optional faint detail line under it.
 func Fail(w io.Writer, message, detail string) {
 	text := "Error: " + message
 	if Styled(w) {

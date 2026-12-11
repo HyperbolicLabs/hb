@@ -25,8 +25,7 @@ func Active(ctx context.Context, client *hyperbolic.Client) ([]hyperbolic.Rental
 	return rentals, nil
 }
 
-// Get returns the active rental with this id. A rental that has ended is an
-// error matching ErrEnded, because nothing can be done on it.
+// Get returns an active rental. An ended one is an error matching ErrEnded.
 func Get(ctx context.Context, client *hyperbolic.Client, id string) (hyperbolic.RentalWithStatus, error) {
 	var none hyperbolic.RentalWithStatus
 	lookup, err := client.Rentals.Get(ctx, hyperbolic.GetRentalParams{RentalID: id})
@@ -56,13 +55,11 @@ func Get(ctx context.Context, client *hyperbolic.Client, id string) (hyperbolic.
 
 // Term is the part of a rental's current term the CLI shows.
 type Term struct {
-	Type string `json:"termType"`
-	// CostPerHourCents is what the rental costs an hour, in cents.
+	Type             string  `json:"termType"`
 	CostPerHourCents float64 `json:"costPerHour"`
 }
 
-// CurrentTerm reads the term type and price. The SDK's term union has no
-// spot variant yet, so this reads the raw JSON rather than the typed variants.
+// CurrentTerm reads the raw term JSON until hyperbolic-go#34 adds SpotTerm.
 func CurrentTerm(term hyperbolic.RentalTerm) (Term, error) {
 	var t Term
 	data, err := json.Marshal(term)

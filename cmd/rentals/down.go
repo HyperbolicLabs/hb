@@ -15,11 +15,8 @@ import (
 
 const downShortDesc = "Terminate a rental"
 
-const downLongDesc = `Terminate a rental. This cannot be undone: the machine and its local disk
-are gone, and billing stops.
-
-hb asks before terminating. Pass --yes to skip the question, which is
-required when there is no terminal to ask on.`
+const downLongDesc = `Terminate a rental. Its disk is deleted and billing stops. hb asks first;
+pass --yes to skip the question.`
 
 type downCommander struct {
 	session session

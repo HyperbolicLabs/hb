@@ -28,9 +28,7 @@ func ValidateBaseURL(raw string) error {
 	return err
 }
 
-// Unreachable reports whether err means the API could not be reached at all:
-// no network, a failed DNS lookup, a refused connection, or a timeout. It
-// returns the host hb tried and the network error behind it.
+// Unreachable reports whether err means the API could not be reached at all.
 func Unreachable(err error) (host string, cause error, ok bool) {
 	var urlErr *url.Error
 	if !errors.As(err, &urlErr) {

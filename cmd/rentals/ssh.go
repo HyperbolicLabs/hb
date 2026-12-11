@@ -8,9 +8,7 @@ import (
 
 const sshShortDesc = "Open a shell on a rental"
 
-const sshLongDesc = `Open a shell on a rental over SSH. The rental must be Running.
-
-To run one command instead, use hb rentals exec.`
+const sshLongDesc = `Open a shell on a running rental over SSH.`
 
 type sshCommander struct {
 	conn conn

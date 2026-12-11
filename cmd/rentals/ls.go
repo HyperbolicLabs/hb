@@ -15,9 +15,7 @@ import (
 
 const lsShortDesc = "List your active rentals"
 
-const lsLongDesc = `List your active rentals, with their status, price and SSH endpoint.
-
-The ID column is what the other rentals commands take.`
+const lsLongDesc = `List your active rentals, with their status, price and SSH endpoint.`
 
 type lsCommander struct {
 	session session

@@ -11,11 +11,8 @@ import (
 
 const cpShortDesc = "Copy files to or from a rental"
 
-const cpLongDesc = `Copy files to or from a rental with scp.
-
-Write the rental's side as <rental-id>:<path>, like scp's host:path. Exactly
-one side is on the rental. A relative path on the rental starts in the
-login user's home directory. Pass -r to copy a directory.`
+const cpLongDesc = `Copy files to or from a rental with scp. Write the rental's side as
+<rental-id>:<path>. Pass -r to copy a directory.`
 
 type cpCommander struct {
 	conn      conn

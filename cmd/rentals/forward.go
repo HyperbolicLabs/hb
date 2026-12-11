@@ -15,12 +15,8 @@ import (
 
 const forwardShortDesc = "Reach a port on a rental from localhost"
 
-const forwardLongDesc = `Reach a port on a rental from localhost, through an SSH tunnel, until you
-press Ctrl+C.
-
-<port> forwards the same port number. <local>:<remote> listens on <local>
-here and reaches <remote> on the rental. The tunnel listens on 127.0.0.1
-only. The local URL is printed on stdout once ssh is starting.`
+const forwardLongDesc = `Reach a port on a rental at localhost through an SSH tunnel, until Ctrl+C.
+Use <local>:<remote> when the local port should differ.`
 
 type forwardCommander struct {
 	conn   conn

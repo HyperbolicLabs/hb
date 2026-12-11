@@ -10,12 +10,8 @@ import (
 
 const execShortDesc = "Run a command on a rental and exit with its status"
 
-const execLongDesc = `Run a command on a rental over SSH and exit with its status.
-
-Everything after the rental id is the command, so hb's own flags go before
-the id. The command's arguments are quoted for the remote shell, so they
-arrive as you typed them. ssh runs in batch mode: it fails instead of
-asking for a password or passphrase.`
+const execLongDesc = `Run a command on a rental over SSH and exit with its status. Everything
+after the rental id is the command, so hb's flags go before the id.`
 
 type execCommander struct {
 	conn conn

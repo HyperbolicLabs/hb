@@ -68,8 +68,7 @@ appear. Pass `--no-notify` to only print.
 
 ## Rent a machine and use it
 
-`hb rentals` manages rentals. `hb rent` is the same command, shorter to type.
-These commands need an API key.
+`hb rent` is short for `hb rentals`. These commands need an API key.
 
 ```sh
 id=$(hb rent up --gpu h100 --wait)   # rent, then wait until it accepts SSH
@@ -82,25 +81,9 @@ hb rent down "$id"                    # terminate it; asks first, or pass --yes
 hb rent up --gpu h100 --spot          # rent at the spot price instead
 ```
 
-`hb rent up` rents the cheapest available on-demand option matching `--gpu`,
-`--count`, `--type` (`vm` or `bare-metal`) and `--region`, and prints the
-rental id on stdout. `--ssh-key ~/.ssh/id_ed25519.pub` authorizes that key,
-saving it to your account first if it is not there; otherwise the account's
-newest saved key is used.
-
-A rental request is never retried. If it fails in a way that may still have
-created a rental, hb looks for one with the request's label (`hb-<random>`
-unless you pass `--label`) and uses it, so a failure cannot rent twice.
-`--wait` stops at `--timeout` (15 minutes) or Ctrl+C, and the rental keeps
-running and billing until `hb rent down`.
-
-`ssh`, `exec`, `forward` and `cp` run the `ssh` and `scp` on your PATH, so your
-keys, agent and `~/.ssh/config` apply. Pass `-i` for a specific key and
-`--node` to pick a node of a multi-node rental. Host keys of rented machines
-are kept in `known_hosts` next to the config file rather than in
-`~/.ssh/known_hosts`, because rented addresses are reused. `exec`, `forward`
-and `cp` run ssh in batch mode, so they fail instead of waiting for a
-password.
+`up` never retries a failed request, so it cannot rent twice. A rental bills
+until `hb rent down`. The SSH commands use the `ssh` and `scp` on your PATH;
+pass `-i` for a key and `--node` for a node of a multi-node rental.
 
 ## Development
 

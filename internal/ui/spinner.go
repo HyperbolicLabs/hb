@@ -10,13 +10,8 @@ import (
 	"charm.land/huh/v2/spinner"
 )
 
-// spinDelay is how long an action runs before the spinner appears. The
-// spinner asks the terminal about itself as it starts; if it exits before the
-// answers arrive, they land on the shell prompt as stray characters. Quick
-// actions, such as a request that fails at once offline, finish first and
-// never start it.
-// Once shown, the spinner stays up for minSpin so those answers arrive while
-// it is still running.
+// The spinner queries the terminal as it starts. Skipping it for quick actions,
+// and keeping it up briefly once shown, stops the replies landing on the prompt.
 const (
 	spinDelay = 300 * time.Millisecond
 	minSpin   = 200 * time.Millisecond

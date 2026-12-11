@@ -26,22 +26,9 @@ import (
 
 const upShortDesc = "Rent a GPU machine, on demand or on spot, and optionally wait until it accepts SSH"
 
-const upLongDesc = `Rent a GPU machine, on demand or on spot, and optionally wait until it
-accepts SSH.
-
-hb picks the cheapest available option that matches --gpu, --count, --type
-and, when given, --region. Run hb gpus to see them. The rental id is printed
-on stdout, so a script can capture it.
-
---spot rents at the spot price. Hyperbolic can take a spot machine back.
-
-Renting is not repeated if the request fails: a failed request can still have
-created a rental. Every rental hb creates gets a label (hb-<random> unless
-you pass --label), and when the outcome is unknown hb looks the rental up by
-that label instead of renting again.
-
---wait polls until every node answers on its SSH port. If it times out or you
-press Ctrl+C, the rental keeps running and billing until hb rentals down.`
+const upLongDesc = `Rent the cheapest available GPU machine that matches the flags, and print
+its id. --spot rents at the spot price. --wait waits until SSH answers; the
+rental bills until hb rentals down, even if waiting stops.`
 
 // TODO: use hyperbolic.TermTypeSpot once hyperbolic-go#34 is released.
 const termTypeSpot hyperbolic.TermType = "spot"
@@ -66,8 +53,7 @@ type upCommander struct {
 	rentalType hyperbolic.RentalType
 	publicKey  string
 
-	// pollInterval and ready are fields so tests can poll quickly and fake
-	// the SSH probe.
+	// Fields so tests can poll quickly and fake the SSH probe.
 	pollInterval time.Duration
 	ready        func(context.Context, hyperbolic.SSHEndpoint) bool
 }
@@ -207,7 +193,6 @@ func (c *upCommander) run(cmd *naja.Command) error {
 	return println(out, id)
 }
 
-// choose returns the cheapest available on-demand option that matches the flags.
 func (c *upCommander) choose(ctx context.Context) (rentaloptions.RentalOption, error) {
 	var options []rentaloptions.RentalOption
 	err := c.session.call(ctx, "Checking GPU availability", func(ctx context.Context) (err error) {
@@ -272,7 +257,7 @@ func (c *upCommander) term() string {
 	return "on demand"
 }
 
-// savedKeyID returns the id of the --ssh-key key on the account, saving it first if needed.
+// savedKeyID returns the account's id for --ssh-key, saving the key if needed.
 func (c *upCommander) savedKeyID(ctx context.Context) (int, error) {
 	var id int
 	err := c.session.call(ctx, "Checking SSH keys", func(ctx context.Context) error {
@@ -296,8 +281,7 @@ func (c *upCommander) savedKeyID(ctx context.Context) (int, error) {
 	return id, err
 }
 
-// create sends the rental request once. It is never retried, because the API
-// has no idempotency key and a retry could rent twice.
+// create is never retried: the API has no idempotency key.
 func (c *upCommander) create(ctx context.Context, option rentaloptions.RentalOption, keyIDs *[]int) (string, *hyperbolic.Rental, error) {
 	params := hyperbolic.CreateRentalParams{
 		RentalType:      c.rentalType,
@@ -327,8 +311,7 @@ func (c *upCommander) create(ctx context.Context, option rentaloptions.RentalOpt
 	return created.RentalID, created, nil
 }
 
-// recoverByLabel looks for the rental an ambiguous create may have made. The
-// API can take a moment to list it, so it checks a few times.
+// recoverByLabel finds the rental an ambiguous create may have made.
 func (c *upCommander) recoverByLabel(ctx context.Context, started time.Time) (hyperbolic.RentalWithStatus, bool) {
 	for attempt := range 3 {
 		if attempt > 0 {
@@ -343,7 +326,7 @@ func (c *upCommander) recoverByLabel(ctx context.Context, started time.Time) (hy
 			continue
 		}
 		for _, r := range rentals {
-			// A minute of slack covers clock skew between this machine and the API.
+			// A minute of slack for clock skew.
 			if r.Label.GetOrEmpty() == c.label && r.CreatedAt.After(started.Add(-time.Minute)) {
 				return r, true
 			}
@@ -352,7 +335,6 @@ func (c *upCommander) recoverByLabel(ctx context.Context, started time.Time) (hy
 	return hyperbolic.RentalWithStatus{}, false
 }
 
-// waitReady polls until every node of the rental answers on its SSH port.
 func (c *upCommander) waitReady(parent context.Context, errw io.Writer, id string) (hyperbolic.RentalWithStatus, error) {
 	ctx, cancel := context.WithTimeout(parent, c.timeout)
 	defer cancel()
@@ -400,7 +382,6 @@ func (c *upCommander) allReady(ctx context.Context, endpoints []hyperbolic.SSHEn
 	return true
 }
 
-// readPublicKey reads an OpenSSH public key file.
 func readPublicKey(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -414,7 +395,6 @@ func readPublicKey(path string) (string, error) {
 	return key, nil
 }
 
-// isKeyType reports whether t names an OpenSSH public key type, such as ssh-ed25519.
 func isKeyType(t string) bool {
 	for _, prefix := range []string{"ssh-", "ecdsa-", "sk-"} {
 		if strings.HasPrefix(t, prefix) {
@@ -424,7 +404,7 @@ func isKeyType(t string) bool {
 	return false
 }
 
-// sameKey compares the key type and data, ignoring the comment.
+// sameKey ignores the key comment.
 func sameKey(a, b string) bool {
 	fa, fb := strings.Fields(a), strings.Fields(b)
 	return len(fa) >= 2 && len(fb) >= 2 && fa[0] == fb[0] && fa[1] == fb[1]

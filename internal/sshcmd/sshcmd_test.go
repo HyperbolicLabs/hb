@@ -35,7 +35,7 @@ func TestSSHArgs(t *testing.T) {
 	opts := Options{KnownHosts: "/cfg/known_hosts", Identity: "/keys/id", Batch: true}
 	got := SSH(ep, opts, []string{"-N"}, []string{"echo", "a b"})
 	want := []string{
-		"-o", "UserKnownHostsFile=/cfg/known_hosts", "-o", "StrictHostKeyChecking=accept-new",
+		"-o", "UserKnownHostsFile=/cfg/known_hosts", "-o", "StrictHostKeyChecking=accept-new", "-o", "LogLevel=ERROR",
 		"-i", "/keys/id", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
 		"-p", "2222", "-N", "ubuntu@203.0.113.10", "--", "echo 'a b'",
 	}
@@ -50,7 +50,7 @@ func TestSSHArgs(t *testing.T) {
 
 func TestSCPArgs(t *testing.T) {
 	got := SCP(ep, Options{KnownHosts: "/k"}, true, "model.bin", Remote(ep, "weights/"))
-	want := []string{"-o", "UserKnownHostsFile=/k", "-o", "StrictHostKeyChecking=accept-new", "-P", "2222", "-r", "--", "model.bin", "ubuntu@203.0.113.10:weights/"}
+	want := []string{"-o", "UserKnownHostsFile=/k", "-o", "StrictHostKeyChecking=accept-new", "-o", "LogLevel=ERROR", "-P", "2222", "-r", "--", "model.bin", "ubuntu@203.0.113.10:weights/"}
 	if !slices.Equal(got, want) {
 		t.Errorf("SCP() =\n%q\nwant\n%q", got, want)
 	}
