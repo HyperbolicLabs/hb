@@ -1,12 +1,15 @@
 #!/bin/sh
+
 # Installs hb from a GitHub Release of HyperbolicLabs/hb.
-# Requires the GitHub CLI (gh), logged in to an account that can read the repo.
+#
+#   curl -fsSL https://github.com/HyperbolicLabs/hb/releases/latest/download/install.sh | sh
 #
 #   HB_VERSION  release tag to install (default: the latest release)
 #   HB_BIN_DIR  directory to install into (default: ~/.local/bin)
+
 set -eu
 
-repo=HyperbolicLabs/hb
+releases=https://github.com/HyperbolicLabs/hb/releases
 version=${HB_VERSION:-}
 bin_dir=${HB_BIN_DIR:-$HOME/.local/bin}
 
@@ -28,6 +31,14 @@ aarch64 | arm64) arch=arm64 ;;
 *) fail "unsupported architecture: $(uname -m)" ;;
 esac
 
+if command -v curl >/dev/null 2>&1; then
+	fetch() { curl -fsSL --proto '=https' --tlsv1.2 -o "$2" "$1"; }
+elif command -v wget >/dev/null 2>&1; then
+	fetch() { wget -q -O "$2" "$1"; }
+else
+	fail 'curl or wget is required to download hb'
+fi
+
 if command -v sha256sum >/dev/null 2>&1; then
 	sha256sum='sha256sum'
 elif command -v shasum >/dev/null 2>&1; then
@@ -36,17 +47,19 @@ else
 	fail 'sha256sum or shasum is required to verify the download'
 fi
 
-command -v gh >/dev/null 2>&1 || fail 'install the GitHub CLI (gh), then run: gh auth login'
+if [ -n "$version" ]; then
+	url="$releases/download/$version"
+else
+	url="$releases/latest/download"
+fi
 
 asset="hb_${os}_${arch}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# With no tag, gh downloads from the latest release.
 log "downloading $asset from ${version:-the latest release}"
-gh release download ${version:+"$version"} --repo "$repo" --dir "$tmp" \
-	--pattern "$asset" --pattern checksums.txt ||
-	fail "could not download $asset; check that gh can read $repo"
+fetch "$url/$asset" "$tmp/$asset" || fail "could not download $url/$asset"
+fetch "$url/checksums.txt" "$tmp/checksums.txt" || fail "could not download $url/checksums.txt"
 
 # Check only this platform's line from checksums.txt.
 (
