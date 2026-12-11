@@ -3,7 +3,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 
@@ -19,6 +21,15 @@ func main() {
 	stop()
 	if hyperbolic.IsOutcomeUnknown(err) {
 		os.Exit(3)
+	}
+	var sshExit *exec.ExitError
+	if errors.As(err, &sshExit) {
+		if code := sshExit.ExitCode(); code >= 0 {
+			os.Exit(code)
+		}
+		if status, ok := sshExit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			os.Exit(128 + int(status.Signal()))
+		}
 	}
 	if err != nil {
 		os.Exit(1)

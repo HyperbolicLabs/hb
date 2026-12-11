@@ -27,8 +27,14 @@ type API struct {
 
 // AddFlags registers --api-url and --output.
 func (a *API) AddFlags(cmd *naja.Command) {
-	config.AddAPIURLFlag(cmd, &a.baseURL)
+	a.AddConnectionFlag(cmd)
 	cmd.Flags().NewVar(&a.output, "output", "text", "output format (text or json)")
+}
+
+// AddConnectionFlag registers only --api-url, for commands that do not render output.
+func (a *API) AddConnectionFlag(cmd *naja.Command) {
+	a.output = "text"
+	config.AddAPIURLFlag(cmd, &a.baseURL)
 }
 
 // Prepare validates output and the endpoint before loading credentials.

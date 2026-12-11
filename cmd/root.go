@@ -7,6 +7,7 @@ import (
 
 	"github.com/HyperbolicLabs/hb/cmd/gpus"
 	"github.com/HyperbolicLabs/hb/cmd/key"
+	"github.com/HyperbolicLabs/hb/cmd/rent"
 	"github.com/HyperbolicLabs/hb/cmd/version"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 	"github.com/HyperbolicLabs/hb/pkg/utils"
@@ -39,6 +40,7 @@ Environment:
 		gpus.NewGpusCmd(),
 		gpus.NewSpotCmd(),
 		key.NewKeyCmd(),
+		rent.NewRentCmd(),
 		version.NewVersionCmd(),
 	)
 	return root

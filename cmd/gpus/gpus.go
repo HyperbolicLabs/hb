@@ -35,14 +35,25 @@ func NewGpusCmd() *naja.Command {
 }
 
 func newGpusCmd(cmder *gpusCommander) *naja.Command {
-	cmd := &naja.Command{
-		Use:   "gpus",
-		Short: gpusShortDesc,
-		Long:  gpusLongDesc,
-		Example: `  hb gpus --gpu h100 --min-count 8
+	return newOptionsCmd(cmder, "gpus", true, `  hb gpus --gpu h100 --min-count 8
   hb gpus --json
-  hb gpus --watch --interval 1m`,
-		Args: naja.NoArgs,
+  hb gpus --watch --interval 1m`)
+}
+
+// NewRentOptionsCmd creates the rental group's inventory command.
+func NewRentOptionsCmd() *naja.Command {
+	return newOptionsCmd(&gpusCommander{}, "options", false, `  hb rent options --gpu h100 --min-count 8
+  hb rent options --output json
+  hb rent options --watch --output ndjson`)
+}
+
+func newOptionsCmd(cmder *gpusCommander, name string, legacy bool, example string) *naja.Command {
+	cmd := &naja.Command{
+		Use:     name,
+		Short:   gpusShortDesc,
+		Long:    gpusLongDesc,
+		Example: example,
+		Args:    naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
 		},
@@ -50,14 +61,14 @@ func newGpusCmd(cmder *gpusCommander) *naja.Command {
 			return cmder.run(cmd)
 		},
 	}
-	cmder.query.addFlags(cmd)
+	cmder.query.addFlags(cmd, legacy)
 	cmd.Flags().NewVar(&cmder.query.filter.SpotOnly, "spot", false, "only options offered on the spot term")
 	cmd.Flags().NewVar(&cmder.watch, "watch", false, "keep polling and reprint on each poll")
 	return cmd
 }
 
 func (c *gpusCommander) prepare(cmd *naja.Command) error {
-	return c.query.prepare(cmd)
+	return c.query.prepare(cmd, c.watch)
 }
 
 func (c *gpusCommander) run(cmd *naja.Command) error {

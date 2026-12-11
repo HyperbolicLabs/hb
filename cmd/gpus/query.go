@@ -1,5 +1,4 @@
-// Package gpus holds the commands that read rental options from the API:
-// hb gpus, which lists them, and hb spot, which watches for spot capacity.
+// Package gpus implements rental-option listings and spot capacity watches.
 package gpus
 
 import (
@@ -34,6 +33,7 @@ type query struct {
 	filter   rentaloptions.Filter
 	apiURL   string
 	json     bool
+	output   string
 	interval time.Duration
 
 	minimumInterval time.Duration
@@ -42,12 +42,16 @@ type query struct {
 	styled          bool
 }
 
-func (q *query) addFlags(cmd *naja.Command) {
+func (q *query) addFlags(cmd *naja.Command, legacy bool) {
 	flags := cmd.Flags()
 	flags.NewVar(&q.filter.GPU, "gpu", "", "only GPU types containing this text, e.g. h100")
 	flags.NewVar(&q.filter.Region, "region", "", "only this region, e.g. us-east-4")
 	flags.NewVar(&q.filter.MinCount, "min-count", 0, "only options with at least this many GPUs")
-	flags.NewVar(&q.json, "json", false, "print the matching options as JSON")
+	if legacy {
+		flags.NewVar(&q.json, "json", false, "print the matching options as JSON")
+	} else {
+		flags.NewVar(&q.output, "output", "text", "output format (text, json for one snapshot, or ndjson for polling)")
+	}
 	flags.NewVar(&q.interval, "interval", defaultInterval, fmt.Sprintf("time between polls (minimum %s)", q.minInterval()))
 	config.AddAPIURLFlag(cmd, &q.apiURL)
 }
@@ -60,7 +64,20 @@ func (q *query) minInterval() time.Duration {
 }
 
 // prepare resolves configuration, validates flags and builds the SDK client.
-func (q *query) prepare(cmd *naja.Command) error {
+func (q *query) prepare(cmd *naja.Command, repeating bool) error {
+	// Legacy commands use --json for both one-shot and repeating views.
+	if cmd.Flags().Lookup("output") != nil {
+		switch {
+		case q.output == "text":
+			q.json = false
+		case q.output == "json" && !repeating, q.output == "ndjson" && repeating:
+			q.json = true
+		case repeating:
+			return fmt.Errorf("invalid output %q for a repeating view; use text or ndjson", q.output)
+		default:
+			return fmt.Errorf("invalid output %q for a one-shot view; use text or json", q.output)
+		}
+	}
 	if q.filter.MinCount < 0 {
 		return errors.New("--min-count must be 0 or more")
 	}

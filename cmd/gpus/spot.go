@@ -22,7 +22,7 @@ const spotShortDesc = "Watch for spot capacity and send a desktop notification w
 
 const spotLongDesc = `Watch for spot capacity and send a desktop notification when it appears.
 
-hb spot polls until you press Ctrl+C. It notifies once for what is there
+%s polls until you press Ctrl+C. It notifies once for what is there
 when it starts, then again only when an option comes back after being gone.
 
 Notifications use osascript on macOS and notify-send on Linux. Anywhere
@@ -43,16 +43,24 @@ func NewSpotCmd() *naja.Command {
 }
 
 func newSpotCmd(cmder *spotCommander) *naja.Command {
+	return newWatchCmd(cmder, "spot", "hb spot", true)
+}
+
+// NewRentWatchCmd creates the rental group's spot watch command.
+func NewRentWatchCmd() *naja.Command {
+	return newWatchCmd(&spotCommander{}, "watch", "hb rent watch", false)
+}
+
+func newWatchCmd(cmder *spotCommander, name, path string, legacy bool) *naja.Command {
 	if cmder.send == nil {
 		cmder.send = notify.Send
 	}
 	cmd := &naja.Command{
-		Use:   "spot",
-		Short: spotShortDesc,
-		Long:  spotLongDesc,
-		Example: `  hb spot --gpu rtx --min-count 8 --interval 1m
-  hb spot --once`,
-		Args: naja.NoArgs,
+		Use:     name,
+		Short:   spotShortDesc,
+		Long:    fmt.Sprintf(spotLongDesc, path),
+		Example: fmt.Sprintf("  %[1]s --gpu rtx --min-count 8 --interval 1m\n  %[1]s --once", path),
+		Args:    naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
 		},
@@ -60,14 +68,14 @@ func newSpotCmd(cmder *spotCommander) *naja.Command {
 			return cmder.run(cmd)
 		},
 	}
-	cmder.query.addFlags(cmd)
+	cmder.query.addFlags(cmd, legacy)
 	cmd.Flags().NewVar(&cmder.once, "once", false, "check once and exit, instead of polling until Ctrl+C")
 	cmd.Flags().NewVar(&cmder.noNotify, "no-notify", false, "do not send desktop notifications")
 	return cmd
 }
 
 func (c *spotCommander) prepare(cmd *naja.Command) error {
-	if err := c.query.prepare(cmd); err != nil {
+	if err := c.query.prepare(cmd, !c.once); err != nil {
 		return err
 	}
 	// Notification history belongs to one execution, even if a caller reuses
