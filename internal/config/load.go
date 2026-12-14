@@ -63,6 +63,10 @@ func loadEnv() (*ophio.Ophio, error) {
 				return "apiKey", value
 			case EnvAPIURL:
 				return "apiURL", value
+			case EnvOIDCIssuer:
+				return "oidcIssuer", value
+			case EnvOIDCClientID:
+				return "oidcClientID", value
 			default:
 				return "", nil
 			}

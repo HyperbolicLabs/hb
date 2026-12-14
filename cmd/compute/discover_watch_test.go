@@ -48,7 +48,7 @@ func TestDiscoverSpotDistinguishesReportedCapacityFromRentableOffers(t *testing.
 		{
 			name:   "explains public capacity without a key",
 			args:   []string{"h100"},
-			want:   []string{"4 GPUs reported only", "need an API key"},
+			want:   []string{"4 GPUs reported only", "require an account with spot access"},
 			absent: []string{"rtx", "$1.23"},
 		},
 		{

@@ -52,7 +52,7 @@ func (w sshWait) wait(parent context.Context, s *session, errw io.Writer, id str
 		case errors.Is(err, rental.ErrEnded):
 			return r, fmt.Errorf("machine %s ended before it accepted SSH: %w", id, err)
 		case hyperbolic.IsUnauthorized(err):
-			return r, rejectedKeyError(err)
+			return r, rejectedCredentialError(err)
 		case hyperbolic.IsNotFound(err), permanentWaitError(err):
 			return r, err
 		case err != nil:

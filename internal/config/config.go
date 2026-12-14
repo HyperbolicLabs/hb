@@ -3,14 +3,14 @@ package config
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
-	jsonparser "github.com/naja-go/ophio/parsers/json"
+	"github.com/naja-go/ophio"
 )
 
 // EnvAPIKey names the environment variable that overrides the saved key.
@@ -70,22 +70,11 @@ func LoadKey() (string, error) {
 
 // SaveKey atomically replaces the saved config with an owner-readable file.
 func SaveKey(key string) error {
-	path, err := Path()
-	if err != nil {
-		return err
-	}
-	k, err := loadFile()
-	if err != nil {
-		return err
-	}
-	if err := k.Set("apiKey", strings.TrimSpace(key)); err != nil {
-		return err
-	}
-	data, err := k.Marshal(jsonparser.Parser())
-	if err != nil {
-		return err
-	}
-	return writeConfig(path, data)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return updateFile(ctx, func(k *ophio.Ophio) (bool, error) {
+		return true, k.Set("apiKey", strings.TrimSpace(key))
+	})
 }
 
 func writeConfig(path string, data []byte) error {
@@ -123,26 +112,13 @@ func writeConfig(path string, data []byte) error {
 
 // RemoveKey deletes the saved key and reports whether there was one.
 func RemoveKey() (bool, error) {
-	path, err := Path()
-	if err != nil {
-		return false, err
-	}
-	k, err := loadFile()
-	if err != nil || !k.Exists("apiKey") {
-		return false, err
-	}
-	k.Delete("apiKey")
-	if len(k.Keys()) == 0 {
-		err = os.Remove(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			return false, nil
-		}
-		return err == nil, err
-	}
-	data, err := k.Marshal(jsonparser.Parser())
-	if err != nil {
-		return false, err
-	}
-	err = writeConfig(path, data)
-	return err == nil, err
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	var removed bool
+	err := updateFile(ctx, func(k *ophio.Ophio) (bool, error) {
+		removed = k.Exists("apiKey")
+		k.Delete("apiKey")
+		return removed, nil
+	})
+	return removed && err == nil, err
 }

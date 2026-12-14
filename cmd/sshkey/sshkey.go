@@ -12,7 +12,7 @@ import (
 
 const sshKeyShortDesc = "Manage account SSH public keys"
 const sshKeyLongDesc = `Manage the SSH public keys saved to your Hyperbolic account and authorized on machines.
-This does not change the API key used by hb.`
+This does not change the credential used by hb.`
 
 // NewSSHKeyCmd creates the SSH public key command group.
 func NewSSHKeyCmd() *naja.Command {

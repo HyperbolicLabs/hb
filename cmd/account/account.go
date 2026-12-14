@@ -7,10 +7,10 @@ import (
 	"github.com/HyperbolicLabs/hb/cmd/account/key"
 )
 
-const accountShortDesc = "Set an API key, check identity or balance, list keys"
+const accountShortDesc = "Check identity or balance, list keys, or set a local API key"
 
-const accountLongDesc = `Save an API key with hb account key set, or set HYPERBOLIC_API_KEY.
-Removing a saved key does not revoke it on Hyperbolic.`
+const accountLongDesc = `Sign in with hb login, save an API key with hb account key set, or set
+HYPERBOLIC_API_KEY. Removing a saved key does not revoke it on Hyperbolic.`
 
 // NewAccountCmd creates the account command. Run bare, it prints help.
 func NewAccountCmd() *naja.Command {

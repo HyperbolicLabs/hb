@@ -9,6 +9,7 @@ require (
 	github.com/HyperbolicLabs/hyperbolic-go v0.2.0
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/term v0.2.2
+	github.com/gofrs/flock v0.13.2
 	github.com/naja-go/naja v0.0.0-20261130152533-61d012330784
 	github.com/naja-go/ophio v0.0.0-20261204175619-cb57dfb8c177
 	github.com/naja-go/ophio/parsers/json v0.0.0-20261204175619-cb57dfb8c177

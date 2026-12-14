@@ -11,8 +11,10 @@ const computeShortDesc = "Discover, rent and manage GPU machines"
 
 const computeLongDesc = `Discover, rent and manage GPU machines.
 
-Browse availability without a key. For other commands, set up access with
-hb account key set. Use hb compute ls to find your machine IDs.`
+Browse availability without a credential. For other commands, run hb login
+or hb account key set. Use hb compute ls to find your machine IDs.`
+
+const credentialHint = "run `hb login`, run `hb account key set`, or set HYPERBOLIC_API_KEY"
 
 // NewComputeCmd creates the compute service command group.
 func NewComputeCmd() *naja.Command {

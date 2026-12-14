@@ -33,8 +33,9 @@ func banner(version string, width int) string {
 	text := strings.Join([]string{
 		strong.Render("Hyperbolic CLI") + "  " + muted.Render(version),
 		"",
-		"hb compute discover h100  Browse GPUs without a key",
-		"hb account key set        Save an API key",
+		"hb compute discover h100  Browse GPUs without signing in",
+		"hb login                  Sign in with a browser",
+		"hb account key set        Use an API key instead",
 		"hb compute rent h100      Rent a machine",
 		"hb compute ls             See active machines",
 		"",

@@ -13,6 +13,7 @@ import (
 	"github.com/naja-go/naja"
 
 	"github.com/HyperbolicLabs/hb/internal/client"
+	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/config"
 	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
 	"github.com/HyperbolicLabs/hb/internal/ui"
@@ -37,7 +38,7 @@ type discoverQuery struct {
 
 	minimumInterval time.Duration
 	client          *hyperbolic.Client
-	hasKey          bool
+	hasCredential   bool
 	styled          bool
 }
 
@@ -98,19 +99,12 @@ func (q *discoverQuery) prepare(cmd *naja.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	q.apiURL = apiURL
-	if err := client.ValidateBaseURL(q.apiURL); err != nil {
-		return fmt.Errorf("not a valid API URL: %w", err)
-	}
-	key, _, err := config.APIKey()
+	sdk, hasCredential, err := client.Resolve(apiURL)
 	if err != nil {
 		return err
 	}
-	q.client, err = client.New(q.apiURL, key)
-	if err != nil {
-		return err
-	}
-	q.hasKey = key != ""
+	q.client = sdk
+	q.hasCredential = hasCredential
 	q.styled = !q.json && ui.Styled(cmd.OutOrStdout())
 	return nil
 }
@@ -120,8 +114,8 @@ func (q *discoverQuery) fetch(ctx context.Context) ([]rentaloptions.RentalOption
 	var options []rentaloptions.RentalOption
 	load := func(ctx context.Context) (err error) {
 		options, err = rentaloptions.List(ctx, q.client)
-		if q.hasKey && hyperbolic.IsUnauthorized(err) {
-			return fmt.Errorf("API rejected the API key (HTTP %d); run `hb account key` to see which key is in use: %w", hyperbolic.StatusCode(err), err)
+		if q.hasCredential && hyperbolic.IsUnauthorized(err) {
+			return command.APIError("list GPU options", err)
 		}
 		return err
 	}
