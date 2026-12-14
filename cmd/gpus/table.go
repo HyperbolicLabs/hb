@@ -1,7 +1,10 @@
 package gpus
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
@@ -26,17 +29,6 @@ func countCell(available *int, o rentaloptions.RentalOption) ui.Cell {
 	return ui.Cell{Text: fmt.Sprintf("%d GPUs", *available), Tone: tone}
 }
 
-func onDemandCell(o rentaloptions.RentalOption) ui.Cell {
-	switch {
-	case o.SpotOnly:
-		return ui.NotApplicable
-	case !o.Enabled:
-		return ui.Cell{Text: "no", Tone: ui.Bad}
-	default:
-		return countCell(o.TotalAvailable, o)
-	}
-}
-
 func spotCell(o rentaloptions.RentalOption) ui.Cell {
 	switch {
 	case o.SupportsSpot:
@@ -57,13 +49,6 @@ func spotPriceCell(o rentaloptions.RentalOption, per int) ui.Cell {
 	return ui.Cell{Text: dollars(*o.SpotCostPerHourCents / float64(per))}
 }
 
-func onDemandPriceCell(o rentaloptions.RentalOption, per int) ui.Cell {
-	if o.SpotOnly {
-		return ui.NotApplicable
-	}
-	return ui.Cell{Text: dollars(o.CostPerHourCents / float64(per))}
-}
-
 func noticeCell(o rentaloptions.RentalOption) ui.Cell {
 	switch seconds := o.SpotNoticeSeconds; {
 	case seconds == nil:
@@ -75,54 +60,106 @@ func noticeCell(o rentaloptions.RentalOption) ui.Cell {
 	}
 }
 
-// commonCells are the columns every rental-option table starts with.
-func commonCells(o rentaloptions.RentalOption) []ui.Cell {
-	return []ui.Cell{
-		{Text: o.GPUType, Tone: ui.Strong},
-		{Text: strconv.Itoa(o.GPUCount)},
-		{Text: o.Region},
-		{Text: o.MachineType},
-	}
+type gpuLocation struct {
+	gpu, region, machine string
 }
 
-var commonColumns = []ui.Column{{Header: "GPU"}, {Header: "COUNT", Right: true}, {Header: "REGION"}, {Header: "MACHINE"}}
+type largestRentals struct {
+	onDemand, spot *rentaloptions.RentalOption
+	hasOnDemand    bool
+}
+
+func rentableOnSpot(o rentaloptions.RentalOption) bool {
+	return o.Enabled && o.SupportsSpot && o.SpotCostPerHourCents != nil && o.HasSpotCapacity()
+}
+
+func largestByLocation(options []rentaloptions.RentalOption) map[gpuLocation]largestRentals {
+	groups := make(map[gpuLocation]largestRentals)
+	for i := range options {
+		o := &options[i]
+		key := gpuLocation{o.GPUType, o.Region, o.MachineType}
+		group := groups[key]
+		if !o.SpotOnly {
+			group.hasOnDemand = true
+			if o.Enabled && (o.TotalAvailable == nil || *o.TotalAvailable >= o.GPUCount) &&
+				(group.onDemand == nil || o.GPUCount > group.onDemand.GPUCount ||
+					o.GPUCount == group.onDemand.GPUCount && o.CostPerHourCents < group.onDemand.CostPerHourCents) {
+				group.onDemand = o
+			}
+		}
+		if rentableOnSpot(*o) && (group.spot == nil || o.GPUCount > group.spot.GPUCount ||
+			o.GPUCount == group.spot.GPUCount && *o.SpotCostPerHourCents < *group.spot.SpotCostPerHourCents) {
+			group.spot = o
+		}
+		groups[key] = group
+	}
+	return groups
+}
+
+func rentalSizeCell(o *rentaloptions.RentalOption) ui.Cell {
+	text := fmt.Sprintf("%d GPUs", o.GPUCount)
+	if o.GPUCount == 1 {
+		text = "1 GPU"
+	}
+	switch nodes := o.NodeCount(); {
+	case nodes == 1:
+		text += " (1 node)"
+	case nodes > 1:
+		text += fmt.Sprintf(" (%d nodes)", nodes)
+	}
+	return ui.Cell{Text: text, Tone: ui.Good}
+}
 
 func gpusTable(options []rentaloptions.RentalOption, styled bool) string {
-	columns := append(commonColumns[:len(commonColumns):len(commonColumns)],
-		ui.Column{Header: "$/HR", Right: true},
-		ui.Column{Header: "$/GPU/HR", Right: true},
-		ui.Column{Header: "ON-DEMAND"},
-		ui.Column{Header: "SPOT $/HR", Right: true},
-		ui.Column{Header: "SPOT"},
-	)
-	rows := make([][]ui.Cell, len(options))
-	for i, o := range options {
-		rows[i] = append(commonCells(o),
-			onDemandPriceCell(o, 1),
-			onDemandPriceCell(o, o.GPUCount),
-			onDemandCell(o),
-			spotPriceCell(o, 1),
-			spotCell(o),
-		)
+	columns := []ui.Column{
+		{Header: "GPU"}, {Header: "REGION"}, {Header: "MACHINE"},
+		{Header: "ON-DEMAND MAX"}, {Header: "ON-DEMAND $/GPU/HR", Right: true},
+		{Header: "SPOT MAX"}, {Header: "SPOT $/GPU/HR", Right: true},
+	}
+	groups := largestByLocation(options)
+	keys := slices.SortedFunc(maps.Keys(groups), func(a, b gpuLocation) int {
+		return cmp.Or(cmp.Compare(a.gpu, b.gpu), cmp.Compare(a.region, b.region), cmp.Compare(a.machine, b.machine))
+	})
+	rows := make([][]ui.Cell, 0, len(keys))
+	for _, key := range keys {
+		group := groups[key]
+		onDemand, onDemandPrice, spot, spotPrice := ui.NotApplicable, ui.NotApplicable, ui.NotApplicable, ui.NotApplicable
+		if o := group.onDemand; o != nil {
+			onDemand = rentalSizeCell(o)
+			onDemandPrice = ui.Cell{Text: dollars(o.CostPerHourCents / float64(o.GPUCount))}
+		} else if group.hasOnDemand {
+			onDemand = ui.Cell{Text: "no", Tone: ui.Bad}
+		}
+		if o := group.spot; o != nil {
+			spot = rentalSizeCell(o)
+			spotPrice = spotPriceCell(*o, o.GPUCount)
+		}
+		rows = append(rows, []ui.Cell{
+			{Text: key.gpu, Tone: ui.Strong}, {Text: key.region}, {Text: key.machine},
+			onDemand, onDemandPrice, spot, spotPrice,
+		})
 	}
 	return ui.Table(columns, rows, styled)
 }
 
 func spotTable(options []rentaloptions.RentalOption, styled bool) string {
-	columns := append(commonColumns[:len(commonColumns):len(commonColumns)],
-		ui.Column{Header: "SPOT $/HR", Right: true},
-		ui.Column{Header: "$/GPU/HR", Right: true},
-		ui.Column{Header: "SPOT"},
-		ui.Column{Header: "NOTICE", Right: true},
-	)
+	columns := []ui.Column{
+		{Header: "GPU"}, {Header: "COUNT", Right: true}, {Header: "REGION"}, {Header: "MACHINE"},
+		{Header: "SPOT $/HR", Right: true}, {Header: "$/GPU/HR", Right: true},
+		{Header: "SPOT"}, {Header: "NOTICE", Right: true},
+	}
 	rows := make([][]ui.Cell, len(options))
 	for i, o := range options {
-		rows[i] = append(commonCells(o),
+		rows[i] = []ui.Cell{
+			{Text: o.GPUType, Tone: ui.Strong},
+			{Text: strconv.Itoa(o.GPUCount)},
+			{Text: o.Region},
+			{Text: o.MachineType},
 			spotPriceCell(o, 1),
 			spotPriceCell(o, o.GPUCount),
 			spotCell(o),
 			noticeCell(o),
-		)
+		}
 	}
 	return ui.Table(columns, rows, styled)
 }

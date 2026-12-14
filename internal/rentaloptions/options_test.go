@@ -108,6 +108,30 @@ func TestRentalOptionsUnreachable(t *testing.T) {
 	}
 }
 
+func TestNodeCount(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		data string
+		want int
+	}{
+		{"single spec for multiple nodes", `{"gpuCount":256,"nodes":[{"gpuCount":8}]}`, 32},
+		{"explicit node list", `{"gpuCount":12,"nodes":[{"gpuCount":8},{"gpuCount":4}]}`, 2},
+		{"inconsistent specs", `{"gpuCount":10,"nodes":[{"gpuCount":8}]}`, 0},
+		{"no node specs", `{"gpuCount":8}`, 0},
+		{"invalid node specs", `{"gpuCount":8,"nodes":1}`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var o RentalOption
+			if err := json.Unmarshal([]byte(tc.data), &o); err != nil {
+				t.Fatal(err)
+			}
+			if got := o.NodeCount(); got != tc.want {
+				t.Errorf("NodeCount() = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestHasSpotCapacity(t *testing.T) {
 	count := func(n int) *int { return &n }
 	for _, tc := range []struct {
