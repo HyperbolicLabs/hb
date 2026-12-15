@@ -49,6 +49,30 @@ func TestTerminateRequiresConfirmation(t *testing.T) {
 	}
 }
 
+func TestTerminateDoesNotReuseConfirmation(t *testing.T) {
+	srv := rentaltest.NewServer(t)
+	first := rentaltest.SeedRental(t, srv, hyperbolic.RentalStatusRunning)
+	second := rentaltest.SeedRental(t, srv, hyperbolic.RentalStatusRunning)
+	cmd := NewTerminateCmd()
+	if got := rentaltest.Run(t.Context(), cmd, first, "--yes"); got.Err != nil {
+		t.Fatal(got.Err)
+	}
+	for _, invalid := range [][]string{nil, {"--yes"}, {second, "--yes", "--unknown"}, {" ", "--yes"}} {
+		if invalid != nil {
+			if got := rentaltest.Run(t.Context(), cmd, invalid...); got.Err == nil {
+				t.Fatalf("terminate %q unexpectedly succeeded", invalid)
+			}
+		}
+		got := rentaltest.Run(t.Context(), cmd, second)
+		if got.Err == nil || !strings.Contains(got.Err.Error(), "pass --yes") {
+			t.Fatalf("after %q, terminate without confirmation = %+v", invalid, got)
+		}
+	}
+	if n := srv.Requests(http.MethodPost, hyperbolictest.PathTerminate); n != 1 {
+		t.Fatalf("sent %d termination requests; only the first was confirmed", n)
+	}
+}
+
 func TestTerminateAsks(t *testing.T) {
 	srv := rentaltest.NewServer(t)
 	id := rentaltest.SeedRental(t, srv, hyperbolic.RentalStatusRunning)

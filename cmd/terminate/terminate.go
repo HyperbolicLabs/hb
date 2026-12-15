@@ -20,10 +20,11 @@ const terminateLongDesc = `Terminate a rental. Billing stops when it ends. Its l
 network volumes are separate. Pass --yes to confirm without a prompt.`
 
 type terminateCommander struct {
-	session rentalcmd.Session
-	yes     bool
-	json    bool
-	confirm func(string) error
+	session    rentalcmd.Session
+	output     command.Output
+	yes        bool
+	confirmYes bool
+	confirm    func(string) error
 }
 
 // NewTerminateCmd requests termination of a single rental.
@@ -36,7 +37,6 @@ func newTerminateCmd(cmder *terminateCommander) *naja.Command {
 		Long:  terminateLongDesc,
 		Example: `  hb terminate ID
   hb terminate ID --yes --json`,
-		Args:              naja.ExactArgs(1),
 		ValidArgsFunction: rentalcmd.CompleteID,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
@@ -47,20 +47,27 @@ func newTerminateCmd(cmder *terminateCommander) *naja.Command {
 	}
 	cmder.session.AddFlags(cmd)
 	command.AddYesFlag(cmd, &cmder.yes)
-	cmd.Flags().NewVar(&cmder.json, "json", false, "print the API's response as JSON")
+	cmder.output.AddFlags(cmd)
 	return cmd
 }
 
 func (c *terminateCommander) prepare(cmd *naja.Command) error {
+	c.confirmYes, c.yes = c.yes, false
+	if err := naja.ExactArgs(1)(cmd, cmd.Flags().Args()); err != nil {
+		return err
+	}
 	if err := rental.ValidateID(cmd.Flags().Args()[0]); err != nil {
+		return err
+	}
+	if err := c.output.Prepare(cmd); err != nil {
 		return err
 	}
 	if err := c.session.Prepare(cmd); err != nil {
 		return err
 	}
-	c.session.Styled = !c.json && ui.Styled(cmd.ErrOrStderr())
-	if c.confirm == nil || c.json {
-		return command.CheckConfirmation(cmd, c.json, c.yes)
+	c.session.Styled = !c.output.JSON() && ui.Styled(cmd.ErrOrStderr())
+	if c.confirm == nil || c.output.JSON() {
+		return command.CheckConfirmation(cmd, c.output.JSON(), c.confirmYes)
 	}
 	return nil
 }
@@ -74,12 +81,12 @@ func (c *terminateCommander) run(cmd *naja.Command, id string) error {
 	if err != nil {
 		return err
 	}
-	if !c.yes {
+	if !c.confirmYes {
 		detail := fmt.Sprintf("Terminate rental %s (%s) and delete its local disk?", id, describe(r))
 		if c.confirm != nil {
 			err = c.confirm(detail)
 		} else {
-			err = command.Confirm(cmd, c.json, c.yes, detail)
+			err = command.Confirm(cmd, c.output.JSON(), c.confirmYes, detail)
 		}
 		if err != nil {
 			return fmt.Errorf("%w; nothing was terminated", err)
@@ -94,7 +101,7 @@ func (c *terminateCommander) run(cmd *naja.Command, id string) error {
 	if err != nil {
 		return fmt.Errorf("could not terminate rental %s: %w", id, err)
 	}
-	if c.json {
+	if c.output.JSON() {
 		return command.WriteJSON(cmd, result)
 	}
 	return rentalcmd.PrintLine(cmd.OutOrStdout(), fmt.Sprintf("Termination requested for rental %s. Check with hb status %s.", id, id))

@@ -121,6 +121,11 @@ func MutationError(action string, err error, reconcile string) error {
 // AddYesFlag registers the explicit acknowledgement for a guarded write.
 func AddYesFlag(cmd *naja.Command, yes *bool) {
 	cmd.Flags().NewVar(yes, "yes", false, "confirm without prompting")
+	// Parsing can fail after --yes was set, before prepare can consume it.
+	cmd.SetFlagErrorFunc(func(_ *naja.Command, err error) error {
+		*yes = false
+		return err
+	})
 }
 
 // CheckConfirmation rejects noninteractive writes before a command does work.

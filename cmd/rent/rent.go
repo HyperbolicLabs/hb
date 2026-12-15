@@ -100,11 +100,6 @@ func newRentCmd(cmder *rentCommander) *naja.Command {
 	_ = cmd.RegisterFlagCompletionFunc("type", naja.FixedCompletions([]string{"vm", "bare-metal"}, naja.ShellCompDirectiveNoFileComp))
 	cmder.output.AddFlags(cmd)
 	command.AddYesFlag(cmd, &cmder.yes)
-	cmd.SetFlagErrorFunc(func(_ *naja.Command, err error) error {
-		// A parse error can occur after --yes has already been set.
-		cmder.yes = false
-		return err
-	})
 	return cmd
 }
 
