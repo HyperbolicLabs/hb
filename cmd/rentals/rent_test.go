@@ -391,7 +391,7 @@ func TestRentRecoveryRejectsDuplicateGeneratedLabelAcrossPages(t *testing.T) {
 	srv.SetMaxPageSize(1)
 	c := rentCommander{generatedLabel: true, rentalLabel: "hb-dup", count: 1, rentalType: hyperbolic.RentalTypeVirtualMachine}
 	cmd := newRentCmd(&c)
-	if err := c.session.prepare(cmd); err != nil {
+	if err := c.session.Prepare(cmd); err != nil {
 		t.Fatal(err)
 	}
 	seedRentLabel(t, srv, c.rentalLabel)

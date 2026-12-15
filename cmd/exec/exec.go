@@ -1,10 +1,11 @@
-package rentals
+package exec
 
 import (
 	"errors"
 
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/rentalcmd"
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
 )
 
@@ -14,7 +15,7 @@ const execLongDesc = `Run a command on a rental over SSH and exit with its statu
 after the rental id is the command, so hb's flags go before the id.`
 
 type execCommander struct {
-	conn conn
+	conn rentalcmd.Conn
 }
 
 // NewExecCmd runs a remote command and returns its exit status.
@@ -35,14 +36,14 @@ func newExecCmd(cmder *execCommander) *naja.Command {
 			return cmder.run(cmd, args[0], args[1:])
 		},
 	}
-	cmder.conn.addFlags(cmd)
+	cmder.conn.AddFlags(cmd)
 	// Stop parsing hb's flags at the rental id, so the command keeps its own.
 	cmd.Flags().SetInterspersed(false)
 	return cmd
 }
 
 func (c *execCommander) prepare(cmd *naja.Command) error {
-	return c.conn.prepare(cmd, "ssh")
+	return c.conn.Prepare(cmd, "ssh")
 }
 
 func (c *execCommander) run(cmd *naja.Command, id string, command []string) error {
@@ -52,13 +53,13 @@ func (c *execCommander) run(cmd *naja.Command, id string, command []string) erro
 	if len(command) == 0 {
 		return errors.New("no command to run after the rental id")
 	}
-	ep, err := c.conn.endpoint(cmd.Context(), id)
+	ep, err := c.conn.Endpoint(cmd.Context(), id)
 	if err != nil {
 		return err
 	}
-	opts, err := c.conn.options(true)
+	opts, err := c.conn.Options(true)
 	if err != nil {
 		return err
 	}
-	return c.conn.run(cmd, sshcmd.SSH(ep, opts, nil, command))
+	return c.conn.Run(cmd, sshcmd.SSH(ep, opts, nil, command))
 }

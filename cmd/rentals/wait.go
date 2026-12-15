@@ -12,6 +12,7 @@ import (
 
 	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/rental"
+	"github.com/HyperbolicLabs/hb/internal/rentalcmd"
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
@@ -27,7 +28,7 @@ const (
 )
 
 type waitCommander struct {
-	session session
+	session rentalcmd.Session
 	output  command.Output
 	probe   sshWait
 }
@@ -56,7 +57,7 @@ func newWaitCmd(cmder *waitCommander) *naja.Command {
 			return cmder.run(cmd, args[0])
 		},
 	}
-	cmder.session.addFlags(cmd)
+	cmder.session.AddFlags(cmd)
 	cmder.output.AddFlags(cmd)
 	cmd.Flags().NewVar(&cmder.probe.timeout, "timeout", defaultWaitTimeout, "how long to wait for SSH")
 	return cmd
@@ -72,10 +73,10 @@ func (c *waitCommander) prepare(cmd *naja.Command, id string) error {
 	if err := c.output.Prepare(cmd); err != nil {
 		return err
 	}
-	if err := c.session.prepare(cmd); err != nil {
+	if err := c.session.Prepare(cmd); err != nil {
 		return err
 	}
-	c.session.styled = !c.output.JSON() && ui.Styled(cmd.ErrOrStderr())
+	c.session.Styled = !c.output.JSON() && ui.Styled(cmd.ErrOrStderr())
 	return nil
 }
 
@@ -86,7 +87,7 @@ func (c *waitCommander) run(cmd *naja.Command, id string) error {
 		return err
 	}
 	quotedID := sshcmd.Quote([]string{id})
-	c.session.say(errw, ui.Good, "Ready. Connect: "+em("hb ssh "+quotedID)+"    End rental: "+em("hb terminate "+quotedID))
+	c.session.Say(errw, ui.Good, "Ready. Connect: "+em("hb ssh "+quotedID)+"    End rental: "+em("hb terminate "+quotedID))
 	if c.output.JSON() {
 		return command.WriteJSON(cmd, r)
 	}
@@ -99,14 +100,14 @@ type sshWait struct {
 	ready        func(context.Context, hyperbolic.SSHEndpoint) bool
 }
 
-func (w sshWait) waitReady(parent context.Context, s *session, errw io.Writer, id string) (hyperbolic.RentalWithStatus, error) {
+func (w sshWait) waitReady(parent context.Context, s *rentalcmd.Session, errw io.Writer, id string) (hyperbolic.RentalWithStatus, error) {
 	ctx, cancel := context.WithTimeout(parent, w.timeout)
 	defer cancel()
 
-	s.say(errw, ui.Muted, fmt.Sprintf("Waiting for SSH on rental %s.", id))
+	s.Say(errw, ui.Muted, fmt.Sprintf("Waiting for SSH on rental %s.", id))
 	var last hyperbolic.RentalStatus
 	for ctx.Err() == nil {
-		r, err := rental.Get(ctx, s.client, id)
+		r, err := rental.Get(ctx, s.Client, id)
 		if ctx.Err() != nil {
 			break
 		}
@@ -118,10 +119,10 @@ func (w sshWait) waitReady(parent context.Context, s *session, errw io.Writer, i
 		case hyperbolic.IsNotFound(err), permanentWaitError(err):
 			return r, err
 		case err != nil:
-			s.say(errw, ui.Warn, fmt.Sprintf("%v; retrying in %s", err, w.pollInterval))
+			s.Say(errw, ui.Warn, fmt.Sprintf("%v; retrying in %s", err, w.pollInterval))
 		default:
 			if r.Status != last {
-				s.say(errw, ui.Muted, fmt.Sprintf("%s is %s.", id, r.Status))
+				s.Say(errw, ui.Muted, fmt.Sprintf("%s is %s.", id, r.Status))
 				last = r.Status
 			}
 			switch r.Status {

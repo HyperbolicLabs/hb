@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -84,37 +83,6 @@ func run(ctx context.Context, cmd *naja.Command, args ...string) result {
 	return result{stdout.String(), stderr.String(), err}
 }
 
-// fakeSSH puts ssh and scp scripts first on PATH. Each records its arguments,
-// one per line, and exits with the status in FAKE_SSH_EXIT.
-func fakeSSH(t *testing.T) (log string) {
-	t.Helper()
-	dir := t.TempDir()
-	log = filepath.Join(dir, "args")
-	script := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > \"$FAKE_SSH_LOG\"\nexit ${FAKE_SSH_EXIT:-0}\n"
-	for _, name := range []string{"ssh", "scp"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", dir)
-	t.Setenv("FAKE_SSH_LOG", log)
-	t.Setenv("FAKE_SSH_EXIT", "0")
-	return log
-}
-
-// loggedArgs returns what the fake ssh or scp was called with, or nil if it never ran.
-func loggedArgs(t *testing.T, log string) []string {
-	t.Helper()
-	data, err := os.ReadFile(log)
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-}
-
 func TestStatusTable(t *testing.T) {
 	srv := newServer(t)
 	got := run(context.Background(), NewStatusCmd())
@@ -143,8 +111,7 @@ func TestStatusTable(t *testing.T) {
 	}
 }
 
-// Every command validates its configuration before it reads input, runs ssh
-// or sends a request.
+// Rental commands validate configuration before reading input or sending requests.
 func TestPreparationRejectsBadConfigWithoutRequests(t *testing.T) {
 	commands := []struct {
 		name string
@@ -155,16 +122,10 @@ func TestPreparationRejectsBadConfigWithoutRequests(t *testing.T) {
 		{"wait", NewWaitCmd, []string{"rnt_x"}},
 		{"rent", NewRentCmd, []string{"h100", "--yes"}},
 		{"terminate", NewTerminateCmd, []string{"rnt_x", "--yes"}},
-		{"ssh", NewSSHCmd, []string{"rnt_x"}},
-		{"exec", NewExecCmd, []string{"rnt_x", "true"}},
-		{"forward", NewForwardCmd, []string{"rnt_x", "8000"}},
-		{"cp", NewCpCmd, []string{"a", "rnt_x:b"}},
 	}
 	for _, tc := range commands {
 		t.Run(tc.name+" unsafe URL", func(t *testing.T) {
 			srv := newServer(t)
-			log := fakeSSH(t)
-			// Flags go before positional args so exec's command is not parsed.
 			args := append([]string{"--api-url", "http://remote.example.com"}, tc.args...)
 			cmd := tc.new()
 			cmd.SetIn(forbiddenInput{t})
@@ -172,13 +133,12 @@ func TestPreparationRejectsBadConfigWithoutRequests(t *testing.T) {
 			if got.err == nil || !strings.Contains(got.err.Error(), "refusing plaintext") {
 				t.Fatalf("error = %v, want the unsafe URL refused", got.err)
 			}
-			if requests(srv) != 0 || got.stdout != "" || loggedArgs(t, log) != nil {
+			if requests(srv) != 0 || got.stdout != "" {
 				t.Fatalf("ran before refusing: requests=%d stdout=%q", requests(srv), got.stdout)
 			}
 		})
 		t.Run(tc.name+" no key", func(t *testing.T) {
 			srv := newServer(t)
-			fakeSSH(t)
 			t.Setenv(config.EnvAPIKey, "")
 			got := run(context.Background(), tc.new(), tc.args...)
 			if got.err == nil || !strings.Contains(got.err.Error(), "hb account key set") {

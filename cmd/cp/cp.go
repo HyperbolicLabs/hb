@@ -1,4 +1,4 @@
-package rentals
+package cp
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/rentalcmd"
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
 )
 
@@ -15,7 +16,7 @@ const cpLongDesc = `Copy files to or from a rental with scp. Write the rental's 
 ID:PATH. Pass -r to copy a directory.`
 
 type cpCommander struct {
-	conn      conn
+	conn      rentalcmd.Conn
 	recursive bool
 	id        string
 	src, dst  string
@@ -40,7 +41,7 @@ func newCpCmd(cmder *cpCommander) *naja.Command {
 			return cmder.run(cmd)
 		},
 	}
-	cmder.conn.addFlags(cmd)
+	cmder.conn.AddFlags(cmd)
 	cmd.Flags().NewVarP(&cmder.recursive, "recursive", "r", false, "copy directories")
 	return cmd
 }
@@ -56,15 +57,15 @@ func (c *cpCommander) prepare(cmd *naja.Command, src, dst string) error {
 	default:
 		c.id, c.src, c.dst, c.upload = dstID, src, dstPath, true
 	}
-	return c.conn.prepare(cmd, "scp")
+	return c.conn.Prepare(cmd, "scp")
 }
 
 func (c *cpCommander) run(cmd *naja.Command) error {
-	ep, err := c.conn.endpoint(cmd.Context(), c.id)
+	ep, err := c.conn.Endpoint(cmd.Context(), c.id)
 	if err != nil {
 		return err
 	}
-	opts, err := c.conn.options(true)
+	opts, err := c.conn.Options(true)
 	if err != nil {
 		return err
 	}
@@ -72,7 +73,7 @@ func (c *cpCommander) run(cmd *naja.Command) error {
 	if c.upload {
 		src, dst = c.src, sshcmd.Remote(ep, c.dst)
 	}
-	return c.conn.run(cmd, sshcmd.SCP(ep, opts, c.recursive, src, dst))
+	return c.conn.Run(cmd, sshcmd.SCP(ep, opts, c.recursive, src, dst))
 }
 
 // splitRemote reads <rental-id>:<path>. Like scp, a colon after a slash is

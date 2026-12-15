@@ -19,8 +19,8 @@ type rentSSHKey struct {
 // chooseSSHKey only reads the account; a key with no ID must be saved after confirmation.
 func (c *rentCommander) chooseSSHKey(ctx context.Context) (rentSSHKey, error) {
 	var keys []hyperbolic.SSHKeyWithLiveRentalCount
-	err := c.session.call(ctx, "Checking SSH keys", func(ctx context.Context) (err error) {
-		keys, err = c.session.client.SSHKeys.List(ctx)
+	err := c.session.Call(ctx, "Checking SSH keys", func(ctx context.Context) (err error) {
+		keys, err = c.session.Client.SSHKeys.List(ctx)
 		return err
 	})
 	if err != nil {
@@ -81,7 +81,7 @@ func (c *rentCommander) authorizeSSHKey(ctx context.Context, key rentSSHKey) (in
 	if key.id != 0 {
 		return key.id, nil
 	}
-	saved, err := c.session.client.SSHKeys.Create(ctx, hyperbolic.CreateSSHKeyParams{
+	saved, err := c.session.Client.SSHKeys.Create(ctx, hyperbolic.CreateSSHKeyParams{
 		Name: hyperbolic.Ptr("added by hb"), PublicKey: c.publicKey.Canonical,
 	})
 	if err != nil {

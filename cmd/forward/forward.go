@@ -1,4 +1,4 @@
-package rentals
+package forward
 
 import (
 	"context"
@@ -7,10 +7,11 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/rentalcmd"
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
-	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
 const forwardShortDesc = "Reach a port on a rental from localhost"
@@ -19,7 +20,7 @@ const forwardLongDesc = `Reach a port on a rental at localhost through an SSH tu
 Use <local>:<remote> when the local port should differ.`
 
 type forwardCommander struct {
-	conn   conn
+	conn   rentalcmd.Conn
 	local  int
 	remote int
 }
@@ -42,7 +43,7 @@ func newForwardCmd(cmder *forwardCommander) *naja.Command {
 			return cmder.run(cmd, args[0])
 		},
 	}
-	cmder.conn.addFlags(cmd)
+	cmder.conn.AddFlags(cmd)
 	return cmd
 }
 
@@ -58,24 +59,24 @@ func (c *forwardCommander) prepare(cmd *naja.Command, ports string) error {
 	if c.remote, err = parsePort(remote); err != nil {
 		return err
 	}
-	return c.conn.prepare(cmd, "ssh")
+	return c.conn.Prepare(cmd, "ssh")
 }
 
 func (c *forwardCommander) run(cmd *naja.Command, id string) error {
-	ep, err := c.conn.endpoint(cmd.Context(), id)
+	ep, err := c.conn.Endpoint(cmd.Context(), id)
 	if err != nil {
 		return err
 	}
-	opts, err := c.conn.options(true)
+	opts, err := c.conn.Options(true)
 	if err != nil {
 		return err
 	}
 	tunnel := []string{"-N", "-o", "ExitOnForwardFailure=yes", "-L", fmt.Sprintf("127.0.0.1:%d:localhost:%d", c.local, c.remote)}
-	if err := println(cmd.OutOrStdout(), fmt.Sprintf("http://localhost:%d", c.local)); err != nil {
+	if _, err := lipgloss.Fprintln(cmd.OutOrStdout(), fmt.Sprintf("http://localhost:%d", c.local)); err != nil {
 		return err
 	}
-	c.conn.session.say(cmd.ErrOrStderr(), ui.Muted, fmt.Sprintf("Forwarding localhost:%d to port %d on rental %s. Press Ctrl+C to stop.", c.local, c.remote, id))
-	err = c.conn.run(cmd, sshcmd.SSH(ep, opts, tunnel, nil))
+	c.conn.Status(cmd, fmt.Sprintf("Forwarding localhost:%d to port %d on rental %s. Press Ctrl+C to stop.", c.local, c.remote, id))
+	err = c.conn.Run(cmd, sshcmd.SSH(ep, opts, tunnel, nil))
 	if errors.Is(err, context.Canceled) {
 		return nil // Ctrl+C is how a tunnel ends
 	}
