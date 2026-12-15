@@ -13,6 +13,7 @@ import (
 
 	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/rental"
+	"github.com/HyperbolicLabs/hb/internal/rentalcmd"
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
@@ -24,7 +25,7 @@ interruptions. Pass a rental ID to show details for an active or ended
 rental. Storage volumes are billed separately.`
 
 type statusCommander struct {
-	session session
+	session rentalcmd.Session
 	output  command.Output
 }
 
@@ -46,7 +47,7 @@ func newStatusCmd(cmder *statusCommander) *naja.Command {
 			return cmder.run(cmd, args)
 		},
 	}
-	cmder.session.addFlags(cmd)
+	cmder.session.AddFlags(cmd)
 	cmder.output.AddFlags(cmd)
 	return cmd
 }
@@ -60,10 +61,10 @@ func (c *statusCommander) prepare(cmd *naja.Command, args []string) error {
 	if err := c.output.Prepare(cmd); err != nil {
 		return err
 	}
-	if err := c.session.prepare(cmd); err != nil {
+	if err := c.session.Prepare(cmd); err != nil {
 		return err
 	}
-	c.session.styled = !c.output.JSON() && ui.Styled(cmd.OutOrStdout())
+	c.session.Styled = !c.output.JSON() && ui.Styled(cmd.OutOrStdout())
 	return nil
 }
 
@@ -76,8 +77,8 @@ func (c *statusCommander) run(cmd *naja.Command, args []string) error {
 
 func (c *statusCommander) list(cmd *naja.Command) error {
 	var active []hyperbolic.RentalWithStatus
-	if err := c.session.call(cmd.Context(), "Loading rentals", func(ctx context.Context) (err error) {
-		active, err = rental.Active(ctx, c.session.client)
+	if err := c.session.Call(cmd.Context(), "Loading rentals", func(ctx context.Context) (err error) {
+		active, err = rental.Active(ctx, c.session.Client)
 		return err
 	}); err != nil {
 		return err
@@ -87,19 +88,19 @@ func (c *statusCommander) list(cmd *naja.Command) error {
 		return command.WriteJSON(cmd, active)
 	}
 	if len(active) == 0 {
-		c.session.say(cmd.ErrOrStderr(), ui.Muted, "Browse GPUs with "+em("hb gpus")+".")
+		c.session.Say(cmd.ErrOrStderr(), ui.Muted, "Browse GPUs with "+em("hb gpus")+".")
 		return println(out, "No active rentals.")
 	}
-	if c.session.styled {
-		c.session.say(cmd.ErrOrStderr(), ui.Muted, "Inspect a rental with "+em("hb status ID")+".")
+	if c.session.Styled {
+		c.session.Say(cmd.ErrOrStderr(), ui.Muted, "Inspect a rental with "+em("hb status ID")+".")
 	}
-	return println(out, rentalsTable(active, c.session.styled))
+	return println(out, rentalsTable(active, c.session.Styled))
 }
 
 func (c *statusCommander) inspect(cmd *naja.Command, id string) error {
 	var lookup *hyperbolic.RentalLookup
-	if err := c.session.call(cmd.Context(), "Looking up "+id, func(ctx context.Context) (err error) {
-		lookup, err = rental.Lookup(ctx, c.session.client, id)
+	if err := c.session.Call(cmd.Context(), "Looking up "+id, func(ctx context.Context) (err error) {
+		lookup, err = rental.Lookup(ctx, c.session.Client, id)
 		return err
 	}); err != nil {
 		return err
@@ -133,7 +134,7 @@ func (c *statusCommander) inspect(cmd *naja.Command, id string) error {
 	if err := println(out, text); err != nil {
 		return err
 	}
-	c.session.say(cmd.ErrOrStderr(), ui.Muted, next)
+	c.session.Say(cmd.ErrOrStderr(), ui.Muted, next)
 	return nil
 }
 

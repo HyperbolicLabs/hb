@@ -8,8 +8,12 @@ import (
 	"github.com/naja-go/naja"
 
 	"github.com/HyperbolicLabs/hb/cmd/account"
+	"github.com/HyperbolicLabs/hb/cmd/cp"
+	"github.com/HyperbolicLabs/hb/cmd/exec"
+	"github.com/HyperbolicLabs/hb/cmd/forward"
 	"github.com/HyperbolicLabs/hb/cmd/gpus"
 	"github.com/HyperbolicLabs/hb/cmd/rentals"
+	"github.com/HyperbolicLabs/hb/cmd/ssh"
 	"github.com/HyperbolicLabs/hb/cmd/sshkey"
 	"github.com/HyperbolicLabs/hb/cmd/version"
 	"github.com/HyperbolicLabs/hb/cmd/volume"
@@ -62,7 +66,7 @@ func NewRootCmd() *naja.Command {
 		gpus.NewGpusCmd(), rentals.NewRentCmd(), rentals.NewStatusCmd(),
 		rentals.NewWaitCmd(), rentals.NewTerminateCmd())
 	group("Work on a rental",
-		rentals.NewSSHCmd(), rentals.NewExecCmd(), rentals.NewCpCmd(), rentals.NewForwardCmd())
+		ssh.NewSSHCmd(), exec.NewExecCmd(), cp.NewCpCmd(), forward.NewForwardCmd())
 	group("Access and resources",
 		account.NewAccountCmd(), sshkey.NewSSHKeyCmd(), volume.NewVolumeCmd())
 	root.AddCommand(version.NewVersionCmd())

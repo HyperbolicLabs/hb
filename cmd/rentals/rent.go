@@ -19,6 +19,7 @@ import (
 
 	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/rental"
+	"github.com/HyperbolicLabs/hb/internal/rentalcmd"
 	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
 	"github.com/HyperbolicLabs/hb/internal/sshkey"
@@ -43,7 +44,7 @@ disconnecting does not end billing; use hb terminate ID.`
 const termTypeSpot hyperbolic.TermType = "spot"
 
 type rentCommander struct {
-	session  session
+	session  rentalcmd.Session
 	count    int
 	region   string
 	machine  string
@@ -93,7 +94,7 @@ func newRentCmd(cmder *rentCommander) *naja.Command {
 			return cmder.run(cmd)
 		},
 	}
-	cmder.session.addFlags(cmd)
+	cmder.session.AddFlags(cmd)
 	flags := cmd.Flags()
 	flags.NewVar(&cmder.count, "count", 1, "number of GPUs")
 	flags.NewVar(&cmder.region, "region", "", "region to rent in; the cheapest available when unset")
@@ -164,7 +165,7 @@ func (c *rentCommander) prepare(cmd *naja.Command, args []string) error {
 	default:
 		return fmt.Errorf("--type must be vm or bare-metal, not %q", c.machine)
 	}
-	if err := c.session.prepare(cmd); err != nil {
+	if err := c.session.Prepare(cmd); err != nil {
 		return err
 	}
 	if err := command.CheckConfirmation(cmd, c.output.JSON(), c.confirmYes); err != nil {
@@ -177,7 +178,7 @@ func (c *rentCommander) prepare(cmd *naja.Command, args []string) error {
 		}
 		c.publicKey = key
 	}
-	c.session.styled = !c.output.JSON() && ui.Styled(cmd.ErrOrStderr())
+	c.session.Styled = !c.output.JSON() && ui.Styled(cmd.ErrOrStderr())
 	return nil
 }
 
@@ -212,7 +213,7 @@ func (c *rentCommander) run(cmd *naja.Command) error {
 		if id == "" {
 			return fmt.Errorf("could not tell whether the rental was created: %w; before trying again, run `hb status` with the same API settings and look for label %q in region %q (a missing or ambiguous match does not prove the outcome)", err, c.rentalLabel, option.Region)
 		}
-		c.session.say(errw, ui.Warn, fmt.Sprintf("The request failed partway, but rental %s was created.", em(id)))
+		c.session.Say(errw, ui.Warn, fmt.Sprintf("The request failed partway, but rental %s was created.", em(id)))
 	} else if c.spot && hyperbolic.HasCode(err, "SPOT_RENTAL_UNAVAILABLE") {
 		return fmt.Errorf("spot rental refused; run `%s` to check capacity: %w", c.compareCommand(c.count), err)
 	} else if err != nil {
@@ -220,7 +221,7 @@ func (c *rentCommander) run(cmd *naja.Command) error {
 	}
 
 	if !c.wait {
-		c.session.say(errw, ui.Good, fmt.Sprintf("Rental %s is starting. Check: %s    Wait for SSH: %s    End: %s",
+		c.session.Say(errw, ui.Good, fmt.Sprintf("Rental %s is starting. Check: %s    Wait for SSH: %s    End: %s",
 			em(id), em("hb status "+id), em("hb wait "+id), em("hb terminate "+id)))
 		if c.output.JSON() && created != nil {
 			return printJSON(out, created)
@@ -231,13 +232,13 @@ func (c *rentCommander) run(cmd *naja.Command) error {
 		return println(out, id)
 	}
 
-	c.session.say(errw, ui.Good, fmt.Sprintf("Rental %s is starting. Waiting for SSH… Check: %s    End: %s",
+	c.session.Say(errw, ui.Good, fmt.Sprintf("Rental %s is starting. Waiting for SSH… Check: %s    End: %s",
 		em(id), em("hb status "+id), em("hb terminate "+id)))
 	r, err := c.waitReady(ctx, errw, id)
 	if err != nil {
 		return err
 	}
-	c.session.say(errw, ui.Good, fmt.Sprintf("Rental %s accepts SSH. Connect: %s    End: %s", em(id), em("hb ssh "+id), em("hb terminate "+id)))
+	c.session.Say(errw, ui.Good, fmt.Sprintf("Rental %s accepts SSH. Connect: %s    End: %s", em(id), em("hb ssh "+id), em("hb terminate "+id)))
 	if c.output.JSON() {
 		return printJSON(out, r)
 	}
@@ -271,8 +272,8 @@ func (c *rentCommander) machineName() string {
 
 func (c *rentCommander) choose(ctx context.Context) (rentaloptions.RentalOption, error) {
 	var options []rentaloptions.RentalOption
-	err := c.session.call(ctx, "Checking GPU availability", func(ctx context.Context) (err error) {
-		options, err = rentaloptions.List(ctx, c.session.client)
+	err := c.session.Call(ctx, "Checking GPU availability", func(ctx context.Context) (err error) {
+		options, err = rentaloptions.List(ctx, c.session.Client)
 		return err
 	})
 	if err != nil {
@@ -372,7 +373,7 @@ func (c *rentCommander) create(ctx context.Context, option rentaloptions.RentalO
 	} else if c.rentalType == hyperbolic.RentalTypeBareMetal {
 		params.NetworkType = hyperbolic.Ptr(hyperbolic.CreateRentalParamsNetworkTypeEthernet)
 	}
-	created, err := c.session.client.Rentals.Create(ctx, params)
+	created, err := c.session.Client.Rentals.Create(ctx, params)
 	if err != nil {
 		return "", nil, err
 	}
@@ -396,7 +397,7 @@ func (c *rentCommander) recoverByLabel(ctx context.Context, started time.Time, o
 			case <-time.After(c.pollInterval):
 			}
 		}
-		rentals, err := rental.Active(ctx, c.session.client)
+		rentals, err := rental.Active(ctx, c.session.Client)
 		if err != nil {
 			continue
 		}

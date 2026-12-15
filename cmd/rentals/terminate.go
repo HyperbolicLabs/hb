@@ -10,6 +10,7 @@ import (
 
 	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/rental"
+	"github.com/HyperbolicLabs/hb/internal/rentalcmd"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
@@ -19,7 +20,7 @@ const terminateLongDesc = `Terminate a rental. Billing stops when it ends. Its l
 network volumes are separate. Pass --yes to confirm without a prompt.`
 
 type terminateCommander struct {
-	session session
+	session rentalcmd.Session
 	yes     bool
 	json    bool
 	confirm func(string) error
@@ -43,7 +44,7 @@ func newTerminateCmd(cmder *terminateCommander) *naja.Command {
 			return cmder.run(cmd, args[0])
 		},
 	}
-	cmder.session.addFlags(cmd)
+	cmder.session.AddFlags(cmd)
 	command.AddYesFlag(cmd, &cmder.yes)
 	cmd.Flags().NewVar(&cmder.json, "json", false, "print the API's response as JSON")
 	return cmd
@@ -53,10 +54,10 @@ func (c *terminateCommander) prepare(cmd *naja.Command) error {
 	if err := rental.ValidateID(cmd.Flags().Args()[0]); err != nil {
 		return err
 	}
-	if err := c.session.prepare(cmd); err != nil {
+	if err := c.session.Prepare(cmd); err != nil {
 		return err
 	}
-	c.session.styled = !c.json && ui.Styled(cmd.ErrOrStderr())
+	c.session.Styled = !c.json && ui.Styled(cmd.ErrOrStderr())
 	if c.confirm == nil || c.json {
 		return command.CheckConfirmation(cmd, c.json, c.yes)
 	}
@@ -65,7 +66,7 @@ func (c *terminateCommander) prepare(cmd *naja.Command) error {
 
 func (c *terminateCommander) run(cmd *naja.Command, id string) error {
 	ctx := cmd.Context()
-	r, err := c.session.get(ctx, id)
+	r, err := c.session.Get(ctx, id)
 	if errors.Is(err, rental.ErrEnded) {
 		return fmt.Errorf("rental %s has already ended", id)
 	}
@@ -85,8 +86,8 @@ func (c *terminateCommander) run(cmd *naja.Command, id string) error {
 	}
 
 	var result *hyperbolic.RentalTermination
-	err = c.session.call(ctx, "Terminating "+id, func(ctx context.Context) (err error) {
-		result, err = c.session.client.Rentals.Terminate(ctx, hyperbolic.TerminateRentalParams{RentalID: id})
+	err = c.session.Call(ctx, "Terminating "+id, func(ctx context.Context) (err error) {
+		result, err = c.session.Client.Rentals.Terminate(ctx, hyperbolic.TerminateRentalParams{RentalID: id})
 		return err
 	})
 	if err != nil {
