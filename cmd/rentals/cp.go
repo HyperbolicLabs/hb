@@ -12,7 +12,7 @@ import (
 const cpShortDesc = "Copy files to or from a rental"
 
 const cpLongDesc = `Copy files to or from a rental with scp. Write the rental's side as
-<rental-id>:<path>. Pass -r to copy a directory.`
+ID:PATH. Pass -r to copy a directory.`
 
 type cpCommander struct {
 	conn      conn
@@ -22,13 +22,16 @@ type cpCommander struct {
 	upload    bool
 }
 
+// NewCpCmd copies files to or from a rental.
+func NewCpCmd() *naja.Command { return newCpCmd(&cpCommander{}) }
+
 func newCpCmd(cmder *cpCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "cp <src> <dst>",
+		Use:   "cp SRC DST",
 		Short: cpShortDesc,
 		Long:  cpLongDesc,
-		Example: `  hb rentals cp train.py <rental-id>:
-  hb rentals cp -r <rental-id>:checkpoints ./checkpoints`,
+		Example: `  hb cp train.py ID:
+  hb cp -r ID:checkpoints ./checkpoints`,
 		Args: naja.ExactArgs(2),
 		PreRunE: func(cmd *naja.Command, args []string) error {
 			return cmder.prepare(cmd, args[0], args[1])

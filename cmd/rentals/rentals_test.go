@@ -63,10 +63,19 @@ type result struct {
 	err            error
 }
 
+type forbiddenInput struct{ t *testing.T }
+
+func (r forbiddenInput) Read([]byte) (int, error) {
+	r.t.Fatal("read stdin before validating the API URL")
+	return 0, nil
+}
+
 func run(ctx context.Context, cmd *naja.Command, args ...string) result {
 	var stdout, stderr bytes.Buffer
 	cmd.SetArgs(args)
-	cmd.SetIn(strings.NewReader(""))
+	if cmd.InOrStdin() == os.Stdin {
+		cmd.SetIn(strings.NewReader(""))
+	}
 	cmd.SetOut(&stdout)
 	cmd.SetErr(&stderr)
 	cmd.SilenceUsage = true
@@ -153,11 +162,11 @@ func TestPreparationRejectsBadConfigWithoutRequests(t *testing.T) {
 	}{
 		{"ls", func() *naja.Command { return newLsCmd(&lsCommander{}) }, nil},
 		{"up", func() *naja.Command { return newUpCmd(&upCommander{}) }, []string{"--gpu", "h100"}},
-		{"down", func() *naja.Command { return newDownCmd(&downCommander{}) }, []string{"rnt_x", "--yes"}},
-		{"ssh", func() *naja.Command { return newSSHCmd(&sshCommander{}) }, []string{"rnt_x"}},
-		{"exec", func() *naja.Command { return newExecCmd(&execCommander{}) }, []string{"rnt_x", "true"}},
-		{"forward", func() *naja.Command { return newForwardCmd(&forwardCommander{}) }, []string{"rnt_x", "8000"}},
-		{"cp", func() *naja.Command { return newCpCmd(&cpCommander{}) }, []string{"a", "rnt_x:b"}},
+		{"terminate", NewTerminateCmd, []string{"rnt_x", "--yes"}},
+		{"ssh", NewSSHCmd, []string{"rnt_x"}},
+		{"exec", NewExecCmd, []string{"rnt_x", "true"}},
+		{"forward", NewForwardCmd, []string{"rnt_x", "8000"}},
+		{"cp", NewCpCmd, []string{"a", "rnt_x:b"}},
 	}
 	for _, tc := range commands {
 		t.Run(tc.name+" unsafe URL", func(t *testing.T) {
@@ -165,7 +174,9 @@ func TestPreparationRejectsBadConfigWithoutRequests(t *testing.T) {
 			log := fakeSSH(t)
 			// Flags go before positional args so exec's command is not parsed.
 			args := append([]string{"--api-url", "http://remote.example.com"}, tc.args...)
-			got := run(context.Background(), tc.new(), args...)
+			cmd := tc.new()
+			cmd.SetIn(forbiddenInput{t})
+			got := run(context.Background(), cmd, args...)
 			if got.err == nil || !strings.Contains(got.err.Error(), "refusing plaintext") {
 				t.Fatalf("error = %v, want the unsafe URL refused", got.err)
 			}

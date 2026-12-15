@@ -243,7 +243,7 @@ func TestUpWaitTimeoutSaysTheRentalIsStillBilling(t *testing.T) {
 	if got.err == nil {
 		t.Fatal("up --wait succeeded on a rental that never ran")
 	}
-	for _, want := range []string{"did not accept SSH within 30ms", "still running and billing", "hb rentals down " + id} {
+	for _, want := range []string{"did not accept SSH within 30ms", "still running and billing", "hb terminate " + id} {
 		if !strings.Contains(got.err.Error(), want) {
 			t.Errorf("error %q does not contain %q", got.err, want)
 		}

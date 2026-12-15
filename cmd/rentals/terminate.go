@@ -4,35 +4,38 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
-	"charm.land/huh/v2"
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/rental"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
-const downShortDesc = "Terminate a rental"
+const terminateShortDesc = "End a rental and delete its local disk"
 
-const downLongDesc = `Terminate a rental. Its disk is deleted and billing stops. hb asks first;
-pass --yes to skip the question.`
+const terminateLongDesc = `Terminate a rental. Billing stops when it ends. Its local disk is deleted;
+network volumes are separate. Pass --yes to confirm without a prompt.`
 
-type downCommander struct {
+type terminateCommander struct {
 	session session
 	yes     bool
 	json    bool
-	// confirm asks the question. A field so tests can answer it.
-	confirm func(title string) (bool, error)
+	confirm func(string) error
 }
 
-func newDownCmd(cmder *downCommander) *naja.Command {
+// NewTerminateCmd requests termination of a single rental.
+func NewTerminateCmd() *naja.Command { return newTerminateCmd(&terminateCommander{}) }
+
+func newTerminateCmd(cmder *terminateCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "down <rental-id>",
-		Short: downShortDesc,
-		Long:  downLongDesc,
-		Example: `  hb rentals down <rental-id>
-  hb rentals down <rental-id> --yes`,
+		Use:   "terminate ID",
+		Short: terminateShortDesc,
+		Long:  terminateLongDesc,
+		Example: `  hb terminate ID
+  hb terminate ID --yes --json`,
 		Args: naja.ExactArgs(1),
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
@@ -42,26 +45,26 @@ func newDownCmd(cmder *downCommander) *naja.Command {
 		},
 	}
 	cmder.session.addFlags(cmd)
-	cmd.Flags().NewVar(&cmder.yes, "yes", false, "terminate without asking")
+	command.AddYesFlag(cmd, &cmder.yes)
 	cmd.Flags().NewVar(&cmder.json, "json", false, "print the API's response as JSON")
 	return cmd
 }
 
-func (c *downCommander) prepare(cmd *naja.Command) error {
-	if !c.yes && c.confirm == nil {
-		if !ui.IsTerminal(cmd.InOrStdin()) {
-			return errors.New("there is no terminal to confirm on; pass --yes to terminate")
-		}
-		c.confirm = ask
+func (c *terminateCommander) prepare(cmd *naja.Command) error {
+	if strings.TrimSpace(cmd.Flags().Args()[0]) == "" {
+		return errors.New("rental ID must not be empty")
 	}
 	if err := c.session.prepare(cmd); err != nil {
 		return err
 	}
 	c.session.styled = !c.json && ui.Styled(cmd.ErrOrStderr())
+	if c.confirm == nil || c.json {
+		return command.CheckConfirmation(cmd, c.json, c.yes)
+	}
 	return nil
 }
 
-func (c *downCommander) run(cmd *naja.Command, id string) error {
+func (c *terminateCommander) run(cmd *naja.Command, id string) error {
 	ctx := cmd.Context()
 	r, err := c.session.get(ctx, id)
 	if errors.Is(err, rental.ErrEnded) {
@@ -71,12 +74,14 @@ func (c *downCommander) run(cmd *naja.Command, id string) error {
 		return err
 	}
 	if !c.yes {
-		ok, err := c.confirm(fmt.Sprintf("Terminate rental %s (%s)?", id, describe(r)))
-		if err != nil {
-			return err
+		detail := fmt.Sprintf("Terminate rental %s (%s) and delete its local disk?", id, describe(r))
+		if c.confirm != nil {
+			err = c.confirm(detail)
+		} else {
+			err = command.Confirm(cmd, c.json, c.yes, detail)
 		}
-		if !ok {
-			return errors.New("cancelled; nothing was terminated")
+		if err != nil {
+			return fmt.Errorf("%w; nothing was terminated", err)
 		}
 	}
 
@@ -91,8 +96,7 @@ func (c *downCommander) run(cmd *naja.Command, id string) error {
 	if c.json {
 		return printJSON(cmd.OutOrStdout(), result)
 	}
-	c.session.say(cmd.OutOrStdout(), ui.Good, fmt.Sprintf("Terminating rental %s.", em(id)))
-	return nil
+	return println(cmd.OutOrStdout(), fmt.Sprintf("Termination requested for rental %s.", id))
 }
 
 // describe names what a rental is, so the question says what will be lost.
@@ -105,13 +109,4 @@ func describe(r hyperbolic.RentalWithStatus) string {
 		text += fmt.Sprintf(", %s/hr %s", dollars(t.CostPerHourCents), t.Type)
 	}
 	return text
-}
-
-func ask(title string) (bool, error) {
-	var ok bool
-	err := huh.NewConfirm().Title(title).Affirmative("Terminate").Negative("Keep it").Value(&ok).Run()
-	if errors.Is(err, huh.ErrUserAborted) {
-		return false, nil
-	}
-	return ok, err
 }

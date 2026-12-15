@@ -124,18 +124,24 @@ appear. Pass `--no-notify` to only print.
 ```sh
 id=$(hb rent up --gpu h100 --wait)   # rent, then wait until it accepts SSH
 hb rent ls                            # your active rentals
-hb rent exec "$id" -- nvidia-smi      # run a command; hb exits with its status
-hb rent ssh "$id"                     # open a shell
-hb rent forward "$id" 8000            # reach port 8000 on it at localhost:8000
-hb rent cp train.py "$id":            # copy files; -r for directories
-hb rent down "$id"                    # terminate it; asks first, or pass --yes
+hb exec "$id" -- nvidia-smi           # run a command; hb exits with its status
+hb ssh "$id"                          # open a shell
+hb forward "$id" 8000                 # reach port 8000 on it at localhost:8000
+hb cp train.py "$id":                 # copy files; -r for directories
+hb cp -r "$id":checkpoints ./out      # save your work before terminating
+hb terminate "$id"                    # terminate it; asks first, or pass --yes
 hb rent up --gpu h100 --spot          # rent at the spot price instead
 ```
 
 `up` never resubmits a create request. If it can't tell whether the rental
 was created, check `hb rent ls` for its label before running `up` again. A
-rental bills until it ends. The SSH commands use the `ssh` and `scp` on your
-PATH; pass `-i` for a key and `--node` for a node of a multi-node rental.
+rental keeps billing after you disconnect. `hb terminate ID` deletes its local
+disk. It requires `--yes` without an interactive terminal or with `--json`.
+
+The SSH commands use the `ssh` and `scp` on your PATH. Pass `-i` for a local
+private key and `--node` for a node of a multi-node rental (starting at zero).
+Put `hb exec` flags before the ID. `hb forward ID 9000:8888` maps localhost
+port 9000 to port 8888 on the machine until you press Ctrl+C.
 
 ## Network storage volumes
 
