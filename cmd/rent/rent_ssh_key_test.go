@@ -1,4 +1,4 @@
-package rentals
+package rent
 
 import (
 	"fmt"
@@ -10,6 +10,8 @@ import (
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 	"github.com/HyperbolicLabs/hyperbolic-go/hyperbolictest"
+
+	"github.com/HyperbolicLabs/hb/internal/rentalcmd/rentaltest"
 )
 
 func rentKeyFile(t *testing.T, text string) string {
@@ -31,19 +33,19 @@ func assertNoRentWrites(t *testing.T, srv *hyperbolictest.Server) {
 }
 
 func TestRentRequiresAKeyWhenNoneIsSaved(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	if _, err := srv.Client(t).SSHKeys.Delete(t.Context(), hyperbolic.DeleteSSHKeyParams{ID: srv.SSHKeys()[0].ID}); err != nil {
 		t.Fatal(err)
 	}
-	got := run(t.Context(), NewRentCmd(), "h100", "--yes")
-	if got.err == nil || !strings.Contains(got.err.Error(), "--ssh-key FILE.pub") || got.stdout != "" {
+	got := rentaltest.Run(t.Context(), NewRentCmd(), "h100", "--yes")
+	if got.Err == nil || !strings.Contains(got.Err.Error(), "--ssh-key FILE.pub") || got.Stdout != "" {
 		t.Fatalf("rent = %+v; want instructions to supply an SSH public key", got)
 	}
 	assertNoRentWrites(t, srv)
 
-	got = run(t.Context(), NewRentCmd(), "h100", "--yes", "--ssh-key", rentKeyFile(t, testPublicKey))
-	if got.err != nil {
-		t.Fatal(got.err)
+	got = rentaltest.Run(t.Context(), NewRentCmd(), "h100", "--yes", "--ssh-key", rentKeyFile(t, testPublicKey))
+	if got.Err != nil {
+		t.Fatal(got.Err)
 	}
 	r := onlyRental(t, srv)
 	if ids := srv.RentalSSHKeyIDs(r.RentalID); len(ids) != 1 || ids[0] != srv.SSHKeys()[0].ID {
@@ -52,7 +54,7 @@ func TestRentRequiresAKeyWhenNoneIsSaved(t *testing.T) {
 }
 
 func TestRentDoesNotGuessAmongSavedSSHKeys(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	first := srv.SSHKeys()[0]
 	srv.AddSSHKey(testPublicKey, "second")
 	for _, tc := range []struct {
@@ -62,32 +64,32 @@ func TestRentDoesNotGuessAmongSavedSSHKeys(t *testing.T) {
 		{nil, "multiple SSH keys are saved"},
 		{[]string{"--ssh-key-id", "99999"}, "is not saved on this account"},
 	} {
-		got := run(t.Context(), NewRentCmd(), append([]string{"h100", "--yes"}, tc.flags...)...)
-		if got.err == nil || !strings.Contains(got.err.Error(), tc.want) || !strings.Contains(got.err.Error(), "hb ssh-key list") {
+		got := rentaltest.Run(t.Context(), NewRentCmd(), append([]string{"h100", "--yes"}, tc.flags...)...)
+		if got.Err == nil || !strings.Contains(got.Err.Error(), tc.want) || !strings.Contains(got.Err.Error(), "hb ssh-key list") {
 			t.Errorf("rent = %+v, want %q and account key listing hint", got, tc.want)
 		}
 	}
 	assertNoRentWrites(t, srv)
 
-	got := run(t.Context(), NewRentCmd(), "h100", "--yes", "--ssh-key-id", fmt.Sprint(first.ID))
-	if got.err != nil {
-		t.Fatal(got.err)
+	got := rentaltest.Run(t.Context(), NewRentCmd(), "h100", "--yes", "--ssh-key-id", fmt.Sprint(first.ID))
+	if got.Err != nil {
+		t.Fatal(got.Err)
 	}
 	r := onlyRental(t, srv)
 	if ids := srv.RentalSSHKeyIDs(r.RentalID); len(ids) != 1 || ids[0] != first.ID {
 		t.Errorf("authorized keys = %v, want only the explicitly selected older key %d", ids, first.ID)
 	}
-	if expected := fmt.Sprintf("Authorize saved SSH key ID %d (\"default\")", first.ID); !strings.Contains(got.stderr, expected) {
-		t.Errorf("stderr = %q, want %q", got.stderr, expected)
+	if expected := fmt.Sprintf("Authorize saved SSH key ID %d (\"default\")", first.ID); !strings.Contains(got.Stderr, expected) {
+		t.Errorf("stderr = %q, want %q", got.Stderr, expected)
 	}
 }
 
 func TestRentRequiresIDWhenPublicKeyMatchesMultipleSavedKeys(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	srv.AddSSHKey(testPublicKey, "laptop")
 	srv.AddSSHKey(strings.Replace(testPublicKey, "me@laptop", "someone@else", 1), "another copy")
-	got := run(t.Context(), NewRentCmd(), "h100", "--yes", "--ssh-key", rentKeyFile(t, testPublicKey))
-	if got.err == nil || !strings.Contains(got.err.Error(), "more than one saved SSH key matches") || !strings.Contains(got.err.Error(), "--ssh-key-id") {
+	got := rentaltest.Run(t.Context(), NewRentCmd(), "h100", "--yes", "--ssh-key", rentKeyFile(t, testPublicKey))
+	if got.Err == nil || !strings.Contains(got.Err.Error(), "more than one saved SSH key matches") || !strings.Contains(got.Err.Error(), "--ssh-key-id") {
 		t.Fatalf("rent = %+v, want a key ambiguity error", got)
 	}
 	assertNoRentWrites(t, srv)
@@ -106,21 +108,21 @@ func TestRentRejectsInvalidPublicKeyBeforeRequests(t *testing.T) {
 		{"oversized file", testPublicKey + strings.Repeat("x", 16384)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := newServer(t)
-			got := run(t.Context(), NewRentCmd(), "h100", "--yes", "--ssh-key", rentKeyFile(t, tc.file))
-			if got.err == nil || !strings.Contains(got.err.Error(), "--ssh-key:") || strings.Contains(got.err.Error(), tc.file) || requests(srv) != 0 {
-				t.Fatalf("rent = %+v; requests = %d; want invalid key error without exposing file contents or calling the API", got, requests(srv))
+			srv := rentaltest.NewServer(t)
+			got := rentaltest.Run(t.Context(), NewRentCmd(), "h100", "--yes", "--ssh-key", rentKeyFile(t, tc.file))
+			if got.Err == nil || !strings.Contains(got.Err.Error(), "--ssh-key:") || strings.Contains(got.Err.Error(), tc.file) || rentaltest.Requests(srv) != 0 {
+				t.Fatalf("rent = %+v; requests = %d; want invalid key error without exposing file contents or calling the API", got, rentaltest.Requests(srv))
 			}
 		})
 	}
 }
 
 func TestRentDoesNotCreateRentalAfterUnknownSSHKeySave(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	srv.InjectFault(hyperbolictest.Fault{Method: http.MethodPost, Path: hyperbolictest.PathSSHKeys, Status: http.StatusBadGateway, AfterCommit: true})
-	got := run(t.Context(), NewRentCmd(), "h100", "--yes", "--ssh-key", rentKeyFile(t, testPublicKey))
-	if !hyperbolic.IsOutcomeUnknown(got.err) || got.stdout != "" ||
-		!strings.Contains(got.err.Error(), "no rental was requested") || !strings.Contains(got.err.Error(), "hb ssh-key list") {
+	got := rentaltest.Run(t.Context(), NewRentCmd(), "h100", "--yes", "--ssh-key", rentKeyFile(t, testPublicKey))
+	if !hyperbolic.IsOutcomeUnknown(got.Err) || got.Stdout != "" ||
+		!strings.Contains(got.Err.Error(), "no rental was requested") || !strings.Contains(got.Err.Error(), "hb ssh-key list") {
 		t.Fatalf("rent = %+v, want unknown key-save outcome with a reconciliation hint", got)
 	}
 	if n := srv.Requests(http.MethodPost, hyperbolictest.PathSSHKeys); n != 1 {

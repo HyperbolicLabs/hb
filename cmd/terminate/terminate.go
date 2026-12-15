@@ -1,4 +1,4 @@
-package rentals
+package terminate
 
 import (
 	"context"
@@ -94,9 +94,9 @@ func (c *terminateCommander) run(cmd *naja.Command, id string) error {
 		return fmt.Errorf("could not terminate rental %s: %w", id, err)
 	}
 	if c.json {
-		return printJSON(cmd.OutOrStdout(), result)
+		return command.WriteJSON(cmd, result)
 	}
-	return println(cmd.OutOrStdout(), fmt.Sprintf("Termination requested for rental %s. Check with hb status %s.", id, id))
+	return rentalcmd.PrintLine(cmd.OutOrStdout(), fmt.Sprintf("Termination requested for rental %s. Check with hb status %s.", id, id))
 }
 
 // describe names what a rental is, so the question says what will be lost.
@@ -106,7 +106,7 @@ func describe(r hyperbolic.RentalWithStatus) string {
 		text += ", labelled " + label
 	}
 	if t, err := rental.CurrentTerm(r.CurrentTerm); err == nil && t.Type != "" && t.HasHourlyRate {
-		text += fmt.Sprintf(", %s/hr %s", dollars(t.CostPerHourCents), t.Type)
+		text += fmt.Sprintf(", %s/hr %s", rentalcmd.Dollars(t.CostPerHourCents), t.Type)
 	}
 	return text
 }

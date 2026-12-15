@@ -262,9 +262,11 @@ allow assets to be added after publication.
 make check    # format, tidy, lint, test and build
 ```
 
-The code is laid out as `cmd/<command>` for commands and `internal/` for
-SDK setup, rental-option presentation, rental lookups, running ssh and scp,
-config, notifications and terminal UI.
+The Go packages follow the command tree. `hb rent` lives in `cmd/rent/`,
+`hb account key set` in `cmd/account/key/set.go`, and `hb volume delete`
+in `cmd/volume/delete.go`. `cmd/root.go` assembles the commands. Shared code
+lives under `internal/`, including rental sessions and SSH readiness checks in
+`internal/rentalcmd/`.
 API requests use [hyperbolic-go](https://github.com/HyperbolicLabs/hyperbolic-go)
 with a 15-second timeout and one attempt per poll. Rental-option JSON retains
 fields not yet exposed by the SDK's typed models, including spot pricing.

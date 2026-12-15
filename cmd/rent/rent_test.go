@@ -1,4 +1,4 @@
-package rentals
+package rent
 
 import (
 	"bytes"
@@ -18,6 +18,8 @@ import (
 	"github.com/HyperbolicLabs/hyperbolic-go/hyperbolictest"
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/rentalcmd"
+	"github.com/HyperbolicLabs/hb/internal/rentalcmd/rentaltest"
 	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
 )
 
@@ -27,8 +29,10 @@ const testPublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGhiLXJlbnQtdGVzdC1wd
 // reports ready, since the fake's endpoints are documentation addresses.
 func fastRent() *naja.Command {
 	return newRentCmd(&rentCommander{
-		pollInterval: time.Millisecond,
-		ready:        func(context.Context, hyperbolic.SSHEndpoint) bool { return true },
+		probe: rentalcmd.SSHWait{
+			PollInterval: time.Millisecond,
+			Ready:        func(context.Context, hyperbolic.SSHEndpoint) bool { return true },
+		},
 	})
 }
 
@@ -42,14 +46,14 @@ func onlyRental(t *testing.T, srv *hyperbolictest.Server) hyperbolic.RentalWithS
 }
 
 func TestRentRentsTheCheapestMatch(t *testing.T) {
-	srv := newServer(t)
-	got := run(context.Background(), fastRent(), "H100", "--yes")
-	if got.err != nil {
-		t.Fatal(got.err)
+	srv := rentaltest.NewServer(t)
+	got := rentaltest.Run(context.Background(), fastRent(), "H100", "--yes")
+	if got.Err != nil {
+		t.Fatal(got.Err)
 	}
 	r := onlyRental(t, srv)
-	if got.stdout != r.RentalID+"\n" {
-		t.Errorf("stdout = %q, want only the rental ID %s and a newline", got.stdout, r.RentalID)
+	if got.Stdout != r.RentalID+"\n" {
+		t.Errorf("stdout = %q, want only the rental ID %s and a newline", got.Stdout, r.RentalID)
 	}
 	if ids := srv.RentalSSHKeyIDs(r.RentalID); len(ids) != 1 || ids[0] != srv.SSHKeys()[0].ID {
 		t.Errorf("authorized keys = %v, want the one saved key", ids)
@@ -58,14 +62,14 @@ func TestRentRentsTheCheapestMatch(t *testing.T) {
 		t.Errorf("rented %+v", r)
 	}
 	for _, want := range []string{"1 × h100 · VM · us-central-1 · on demand · $2.75/hr total", "Authorize saved SSH key", "Billing continues", "is starting", "hb status " + r.RentalID, "hb terminate " + r.RentalID} {
-		if !strings.Contains(got.stderr, want) {
-			t.Errorf("stderr does not contain %q: %s", want, got.stderr)
+		if !strings.Contains(got.Stderr, want) {
+			t.Errorf("stderr does not contain %q: %s", want, got.Stderr)
 		}
 	}
 }
 
 func TestRentPassesTheOptionsNetwork(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	// The fake only matches the 8-GPU option when the request names its
 	// InfiniBand network. Its default fixture reports 2 available for that
 	// option, but the live API counts GPUs, so give it room for one rental.
@@ -73,9 +77,9 @@ func TestRentPassesTheOptionsNetwork(t *testing.T) {
 		hyperbolictest.VirtualMachineOption(hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 2200, Region: "us-central-1", GPUType: "h100", GPUCount: 8, ConnectionType: hyperbolic.ConnectionTypeInfiniband, TotalAvailable: hyperbolic.Ptr(16)}),
 		hyperbolictest.VirtualMachineOption(hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 2600, Region: "ca-east-1", GPUType: "h100", GPUCount: 8, ConnectionType: hyperbolic.ConnectionTypeEthernet}),
 	)
-	got := run(context.Background(), fastRent(), "h100", "--yes", "--count", "8", "--label", "training")
-	if got.err != nil {
-		t.Fatal(got.err)
+	got := rentaltest.Run(context.Background(), fastRent(), "h100", "--yes", "--count", "8", "--label", "training")
+	if got.Err != nil {
+		t.Fatal(got.Err)
 	}
 	if r := onlyRental(t, srv); r.GPUCount != 8 || r.Region != "us-central-1" || r.Label.GetOrEmpty() != "training" {
 		t.Errorf("rented %+v", r)
@@ -83,7 +87,7 @@ func TestRentPassesTheOptionsNetwork(t *testing.T) {
 }
 
 func TestRentExplainsWhatIsAvailable(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -93,9 +97,9 @@ func TestRentExplainsWhatIsAvailable(t *testing.T) {
 		{[]string{"b300", "--yes"}, "hb gpus b300 --count 1"},
 		{[]string{"h10", "--yes"}, "no 1 × h10 VM"},
 	} {
-		got := run(context.Background(), fastRent(), tc.args...)
-		if got.err == nil || !strings.Contains(got.err.Error(), tc.want) {
-			t.Errorf("rent %q = %v, want %q", tc.args, got.err, tc.want)
+		got := rentaltest.Run(context.Background(), fastRent(), tc.args...)
+		if got.Err == nil || !strings.Contains(got.Err.Error(), tc.want) {
+			t.Errorf("rent %q = %v, want %q", tc.args, got.Err, tc.want)
 		}
 	}
 	if n := srv.Requests(http.MethodPost, hyperbolictest.PathRentals); n != 0 {
@@ -104,7 +108,7 @@ func TestRentExplainsWhatIsAvailable(t *testing.T) {
 }
 
 func TestRentFlagErrors(t *testing.T) {
-	newServer(t)
+	rentaltest.NewServer(t)
 	priv := filepath.Join(t.TempDir(), "id_ed25519")
 	if err := os.WriteFile(priv, []byte("-----BEGIN OPENSSH PRIVATE KEY-----\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -124,19 +128,19 @@ func TestRentFlagErrors(t *testing.T) {
 		{[]string{"h100", "--yes", "--output", "ndjson"}, "unknown output format"},
 		{[]string{"h100", "--yes", "--wait", "--timeout", "0s"}, "--timeout must be more than 0"},
 	} {
-		got := run(context.Background(), fastRent(), tc.args...)
-		if got.err == nil || !strings.Contains(got.err.Error(), tc.want) {
-			t.Errorf("rent %q = %v, want %q", tc.args, got.err, tc.want)
+		got := rentaltest.Run(context.Background(), fastRent(), tc.args...)
+		if got.Err == nil || !strings.Contains(got.Err.Error(), tc.want) {
+			t.Errorf("rent %q = %v, want %q", tc.args, got.Err, tc.want)
 		}
 	}
 }
 
 func TestRentRejectsUnsafeURLBeforeReadingSSHKeyFile(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	missingKey := filepath.Join(t.TempDir(), "nonexistent.pub")
 	for _, flags := range [][]string{nil, {"--yes"}} {
 		cmd := NewRentCmd()
-		cmd.SetIn(rentUnreadableStdin{t})
+		cmd.SetIn(rentaltest.ForbiddenInput{T: t})
 		cmd.SetOut(io.Discard)
 		cmd.SetErr(io.Discard)
 		cmd.SetArgs(append([]string{"h100", "--api-url", "http://api.example.test", "--ssh-key", missingKey}, flags...))
@@ -145,17 +149,17 @@ func TestRentRejectsUnsafeURLBeforeReadingSSHKeyFile(t *testing.T) {
 			t.Fatalf("rent = %v, want invalid URL without attempting to read the key file", err)
 		}
 	}
-	if n := requests(srv); n != 0 {
+	if n := rentaltest.Requests(srv); n != 0 {
 		t.Errorf("sent %d API requests, want none", n)
 	}
 }
 
 func TestRentSavesANewSSHKeyOnce(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	pub := rentKeyFile(t, testPublicKey)
 	for range 2 {
-		if got := run(context.Background(), fastRent(), "h100", "--yes", "--ssh-key", pub); got.err != nil {
-			t.Fatal(got.err)
+		if got := rentaltest.Run(context.Background(), fastRent(), "h100", "--yes", "--ssh-key", pub); got.Err != nil {
+			t.Fatal(got.Err)
 		}
 	}
 	keys := srv.SSHKeys()
@@ -173,15 +177,15 @@ func TestRentSavesANewSSHKeyOnce(t *testing.T) {
 }
 
 func TestRentRecoversARentalCreatedByAFailedRequest(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	srv.InjectFault(hyperbolictest.Fault{Method: http.MethodPost, Path: hyperbolictest.PathRentals, Status: http.StatusBadGateway, AfterCommit: true})
-	got := run(context.Background(), fastRent(), "h100", "--yes")
-	if got.err != nil {
-		t.Fatalf("rent = %v; stderr %s", got.err, got.stderr)
+	got := rentaltest.Run(context.Background(), fastRent(), "h100", "--yes")
+	if got.Err != nil {
+		t.Fatalf("rent = %v; stderr %s", got.Err, got.Stderr)
 	}
 	r := onlyRental(t, srv)
-	if strings.TrimSpace(got.stdout) != r.RentalID || !strings.Contains(got.stderr, "failed partway") {
-		t.Errorf("stdout %q stderr %q", got.stdout, got.stderr)
+	if strings.TrimSpace(got.Stdout) != r.RentalID || !strings.Contains(got.Stderr, "failed partway") {
+		t.Errorf("stdout %q stderr %q", got.Stdout, got.Stderr)
 	}
 	if n := srv.Requests(http.MethodPost, hyperbolictest.PathRentals); n != 1 {
 		t.Errorf("sent %d create requests, want exactly 1", n)
@@ -189,11 +193,11 @@ func TestRentRecoversARentalCreatedByAFailedRequest(t *testing.T) {
 }
 
 func TestRentDoesNotRetryAnUnknownOutcome(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	srv.InjectFault(hyperbolictest.Fault{Method: http.MethodPost, Path: hyperbolictest.PathRentals, Status: http.StatusBadGateway})
-	got := run(context.Background(), fastRent(), "h100", "--yes", "--label", "job-7")
-	if !hyperbolic.IsOutcomeUnknown(got.err) || !strings.Contains(got.err.Error(), "could not tell whether the rental was created") || !strings.Contains(got.err.Error(), "job-7") {
-		t.Fatalf("rent = %v", got.err)
+	got := rentaltest.Run(context.Background(), fastRent(), "h100", "--yes", "--label", "job-7")
+	if !hyperbolic.IsOutcomeUnknown(got.Err) || !strings.Contains(got.Err.Error(), "could not tell whether the rental was created") || !strings.Contains(got.Err.Error(), "job-7") {
+		t.Fatalf("rent = %v", got.Err)
 	}
 	if n := srv.Requests(http.MethodPost, hyperbolictest.PathRentals); n != 1 || len(srv.ActiveRentals()) != 0 {
 		t.Errorf("create requests = %d, rentals = %d", n, len(srv.ActiveRentals()))
@@ -216,38 +220,39 @@ func becomes(t *testing.T, srv *hyperbolictest.Server, status hyperbolic.RentalS
 }
 
 func TestRentWait(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	becomes(t, srv, hyperbolic.RentalStatusRunning)
-	got := run(context.Background(), fastRent(), "h100", "--yes", "--wait", "--json")
-	if got.err != nil {
-		t.Fatalf("rent --wait = %v; stderr %s", got.err, got.stderr)
+	got := rentaltest.Run(context.Background(), fastRent(), "h100", "--yes", "--wait", "--json")
+	if got.Err != nil {
+		t.Fatalf("rent --wait = %v; stderr %s", got.Err, got.Stderr)
 	}
 	var r map[string]any
-	if err := json.Unmarshal([]byte(got.stdout), &r); err != nil || r["status"] != "Running" || r["sshEndpoints"] == nil {
-		t.Fatalf("stdout = %s (%v)", got.stdout, err)
+	if err := json.Unmarshal([]byte(got.Stdout), &r); err != nil || r["status"] != "Running" || r["sshEndpoints"] == nil {
+		t.Fatalf("stdout = %s (%v)", got.Stdout, err)
 	}
 	for _, want := range []string{"is Pending.", "is Running.", "accepts SSH"} {
-		if !strings.Contains(got.stderr, want) {
-			t.Errorf("stderr does not contain %q: %s", want, got.stderr)
+		if !strings.Contains(got.Stderr, want) {
+			t.Errorf("stderr does not contain %q: %s", want, got.Stderr)
 		}
 	}
 }
 
 func TestRentWaitWaitsForSSH(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	becomes(t, srv, hyperbolic.RentalStatusRunning)
 	probes := 0
 	var stdout, stderr bytes.Buffer
-	cmd := newRentCmd(&rentCommander{pollInterval: time.Millisecond, ready: func(context.Context, hyperbolic.SSHEndpoint) bool {
+	ready := func(context.Context, hyperbolic.SSHEndpoint) bool {
 		id := onlyRental(t, srv).RentalID
 		if stdout.Len() != 0 || !strings.Contains(stderr.String(), id+" is starting. Waiting for SSH") {
 			t.Errorf("before SSH was ready: stdout %q, stderr %q; want ID only on stderr", &stdout, &stderr)
 		}
 		probes++
 		return probes >= 3
-	}})
+	}
+	cmd := newRentCmd(&rentCommander{probe: rentalcmd.SSHWait{PollInterval: time.Millisecond, Ready: ready}})
 	cmd.SetArgs([]string{"h100", "--yes", "--wait"})
-	cmd.SetIn(rentUnreadableStdin{t})
+	cmd.SetIn(rentaltest.ForbiddenInput{T: t})
 	cmd.SetOut(&stdout)
 	cmd.SetErr(&stderr)
 	if err := cmd.ExecuteContext(t.Context()); err != nil {
@@ -263,69 +268,62 @@ func TestRentWaitWaitsForSSH(t *testing.T) {
 }
 
 func TestRentWaitStopsOnFailure(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	becomes(t, srv, hyperbolic.RentalStatusFailed)
-	got := run(context.Background(), fastRent(), "h100", "--yes", "--wait")
-	if got.err == nil || !strings.Contains(got.err.Error(), "is Failed, so it will not accept SSH") {
-		t.Fatalf("rent --wait = %v", got.err)
+	got := rentaltest.Run(context.Background(), fastRent(), "h100", "--yes", "--wait")
+	if got.Err == nil || !strings.Contains(got.Err.Error(), "is Failed, so it will not accept SSH") {
+		t.Fatalf("rent --wait = %v", got.Err)
 	}
 }
 
 func TestRentWaitTimeoutSaysTheRentalIsStillBilling(t *testing.T) {
-	srv := newServer(t)
-	got := run(context.Background(), fastRent(), "h100", "--yes", "--wait", "--timeout", "30ms")
+	srv := rentaltest.NewServer(t)
+	got := rentaltest.Run(context.Background(), fastRent(), "h100", "--yes", "--wait", "--timeout", "30ms")
 	id := onlyRental(t, srv).RentalID
-	if got.err == nil || got.stdout != "" || !strings.Contains(got.stderr, "Rental "+id+" is starting. Waiting for SSH") {
+	if got.Err == nil || got.Stdout != "" || !strings.Contains(got.Stderr, "Rental "+id+" is starting. Waiting for SSH") {
 		t.Fatalf("rent --wait should fail with the ID only on stderr: %+v", got)
 	}
 	for _, want := range []string{"did not accept SSH within 30ms", "may still be billing", "hb status " + id, "hb wait " + id, "hb terminate " + id} {
-		if !strings.Contains(got.err.Error(), want) {
-			t.Errorf("error %q does not contain %q", got.err, want)
+		if !strings.Contains(got.Err.Error(), want) {
+			t.Errorf("error %q does not contain %q", got.Err, want)
 		}
 	}
-}
-
-type rentUnreadableStdin struct{ t *testing.T }
-
-func (r rentUnreadableStdin) Read([]byte) (int, error) {
-	r.t.Fatal("rent read stdin without interactive confirmation")
-	return 0, io.EOF
 }
 
 func TestRentRequiresYesWithNoninteractiveOrJSONOutput(t *testing.T) {
 	for _, flags := range [][]string{nil, {"--json"}, {"--output", "json"}} {
 		t.Run(strings.Join(flags, " "), func(t *testing.T) {
-			srv := newServer(t)
+			srv := rentaltest.NewServer(t)
 			cmd := NewRentCmd()
 			var stdout bytes.Buffer
-			cmd.SetIn(rentUnreadableStdin{t})
+			cmd.SetIn(rentaltest.ForbiddenInput{T: t})
 			cmd.SetOut(&stdout)
 			cmd.SetErr(io.Discard)
 			cmd.SetArgs(append([]string{"h100", "--ssh-key", rentKeyFile(t, testPublicKey)}, flags...))
 			err := cmd.ExecuteContext(t.Context())
-			if err == nil || !strings.Contains(err.Error(), "pass --yes") || requests(srv) != 0 || stdout.Len() != 0 {
-				t.Fatalf("rent = %v, stdout %q, %d API requests; want a --yes error with no work done", err, &stdout, requests(srv))
+			if err == nil || !strings.Contains(err.Error(), "pass --yes") || rentaltest.Requests(srv) != 0 || stdout.Len() != 0 {
+				t.Fatalf("rent = %v, stdout %q, %d API requests; want a --yes error with no work done", err, &stdout, rentaltest.Requests(srv))
 			}
 		})
 	}
 }
 
 func TestRentYesDoesNotCarryOverToTheNextExecution(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	cmd := NewRentCmd()
 	for _, flags := range [][]string{{"--yes"}, {"--yes", "h100", "--bogus"}} {
-		if got := run(t.Context(), cmd, flags...); got.err == nil {
+		if got := rentaltest.Run(t.Context(), cmd, flags...); got.Err == nil {
 			t.Fatalf("invalid invocation %v unexpectedly succeeded", flags)
 		}
-		if got := run(t.Context(), cmd, "h100"); got.err == nil || !strings.Contains(got.err.Error(), "pass --yes") {
+		if got := rentaltest.Run(t.Context(), cmd, "h100"); got.Err == nil || !strings.Contains(got.Err.Error(), "pass --yes") {
 			t.Fatalf("after invalid invocation %v, rent = %+v; want a --yes error", flags, got)
 		}
 	}
-	if got := run(t.Context(), cmd, "h100", "--yes"); got.err != nil {
-		t.Fatal(got.err)
+	if got := rentaltest.Run(t.Context(), cmd, "h100", "--yes"); got.Err != nil {
+		t.Fatal(got.Err)
 	}
-	got := run(t.Context(), cmd, "h100")
-	if got.err == nil || !strings.Contains(got.err.Error(), "pass --yes") || srv.Requests(http.MethodPost, hyperbolictest.PathRentals) != 1 {
+	got := rentaltest.Run(t.Context(), cmd, "h100")
+	if got.Err == nil || !strings.Contains(got.Err.Error(), "pass --yes") || srv.Requests(http.MethodPost, hyperbolictest.PathRentals) != 1 {
 		t.Fatalf("second invocation = %+v; want a --yes error and one create total", got)
 	}
 }
@@ -338,12 +336,12 @@ func (w rentPreviewWriter) Write(p []byte) (int, error) {
 }
 
 func TestRentCancellationAtPreviewPreventsBothWrites(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var stdout bytes.Buffer
 	cmd := NewRentCmd()
-	cmd.SetIn(rentUnreadableStdin{t})
+	cmd.SetIn(rentaltest.ForbiddenInput{T: t})
 	cmd.SetOut(&stdout)
 	cmd.SetErr(rentPreviewWriter(func(detail string) {
 		if !strings.Contains(detail, "Billing continues") {
@@ -367,16 +365,16 @@ func TestRentCancellationAtPreviewPreventsBothWrites(t *testing.T) {
 func TestRentExplicitLabelCannotBeUsedToRecover(t *testing.T) {
 	for _, afterCommit := range []bool{false, true} {
 		t.Run("after commit="+strconv.FormatBool(afterCommit), func(t *testing.T) {
-			srv := newServer(t)
+			srv := rentaltest.NewServer(t)
 			seedRentLabel(t, srv, "notebook")
 			srv.InjectFault(hyperbolictest.Fault{Method: http.MethodPost, Path: hyperbolictest.PathRentals, Status: http.StatusBadGateway, AfterCommit: afterCommit})
-			got := run(t.Context(), fastRent(), "h100", "--label", "notebook", "--yes")
-			if !hyperbolic.IsOutcomeUnknown(got.err) || got.stdout != "" {
+			got := rentaltest.Run(t.Context(), fastRent(), "h100", "--label", "notebook", "--yes")
+			if !hyperbolic.IsOutcomeUnknown(got.Err) || got.Stdout != "" {
 				t.Fatalf("rent = %+v; a user label must never recover an unknown outcome", got)
 			}
 			for _, want := range []string{"hb status", "same API settings", "notebook", "us-central-1", "missing or ambiguous"} {
-				if !strings.Contains(got.err.Error(), want) {
-					t.Errorf("rent error does not contain %q: %v", want, got.err)
+				if !strings.Contains(got.Err.Error(), want) {
+					t.Errorf("rent error does not contain %q: %v", want, got.Err)
 				}
 			}
 			if n := srv.Requests(http.MethodPost, hyperbolictest.PathRentals); n != 2 {
@@ -387,7 +385,7 @@ func TestRentExplicitLabelCannotBeUsedToRecover(t *testing.T) {
 }
 
 func TestRentRecoveryRejectsDuplicateGeneratedLabelAcrossPages(t *testing.T) {
-	srv := newServer(t)
+	srv := rentaltest.NewServer(t)
 	srv.SetMaxPageSize(1)
 	c := rentCommander{generatedLabel: true, rentalLabel: "hb-dup", count: 1, rentalType: hyperbolic.RentalTypeVirtualMachine}
 	cmd := newRentCmd(&c)
@@ -416,19 +414,19 @@ func seedRentLabel(t *testing.T, srv *hyperbolictest.Server, label string) {
 }
 
 func TestRentOutputJSONAliasWritesOneValue(t *testing.T) {
-	srv := newServer(t)
-	got := run(t.Context(), NewRentCmd(), "h100", "--yes", "--output", "json")
-	if got.err != nil {
-		t.Fatal(got.err)
+	srv := rentaltest.NewServer(t)
+	got := rentaltest.Run(t.Context(), NewRentCmd(), "h100", "--yes", "--output", "json")
+	if got.Err != nil {
+		t.Fatal(got.Err)
 	}
 	id := onlyRental(t, srv).RentalID
 	var result struct {
 		RentalID string `json:"rentalId"`
 	}
-	if err := json.Unmarshal([]byte(got.stdout), &result); err != nil || result.RentalID != id {
-		t.Errorf("stdout = %q (%v), want exactly one rental JSON value", got.stdout, err)
+	if err := json.Unmarshal([]byte(got.Stdout), &result); err != nil || result.RentalID != id {
+		t.Errorf("stdout = %q (%v), want exactly one rental JSON value", got.Stdout, err)
 	}
-	if !strings.Contains(got.stderr, "$2.75/hr total") || strings.Contains(got.stderr, "[y/N]") {
-		t.Errorf("stderr = %q, want a plan without a prompt", got.stderr)
+	if !strings.Contains(got.Stderr, "$2.75/hr total") || strings.Contains(got.Stderr, "[y/N]") {
+		t.Errorf("stderr = %q, want a plan without a prompt", got.Stderr)
 	}
 }
