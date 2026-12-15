@@ -13,7 +13,7 @@ import (
 const attachShortDesc = "Request attachment of a volume to a bare-metal rental"
 const attachLongDesc = `Request attachment of a network storage volume to a bare-metal rental.
 
-Use the rental ID. The API validates whether the rental is eligible.`
+Use --rental to name an eligible bare-metal rental by ID. The API checks eligibility.`
 
 type attachCommander struct {
 	api    command.API
@@ -26,10 +26,11 @@ func NewAttachCmd() *naja.Command { return newAttachCmd(&attachCommander{}) }
 
 func newAttachCmd(cmder *attachCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "attach VOLUME_ID --rental RENTAL_ID",
-		Short: attachShortDesc,
-		Long:  attachLongDesc,
-		Args:  naja.ExactArgs(1),
+		Use:     "attach VOLUME_ID --rental RENTAL_ID",
+		Short:   attachShortDesc,
+		Long:    attachLongDesc,
+		Example: "  hb volume attach vol_123 --rental rnt_123",
+		Args:    naja.ExactArgs(1),
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
 		},

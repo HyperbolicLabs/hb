@@ -18,10 +18,11 @@ type attachCommander struct {
 
 func newAttachCmd(c *attachCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "attach KEY_ID",
-		Short: attachShortDesc,
-		Long:  attachLongDesc,
-		Args:  naja.ExactArgs(1),
+		Use:     "attach KEY_ID --rental RENTAL_ID",
+		Short:   attachShortDesc,
+		Long:    attachLongDesc,
+		Example: "  hb ssh-key attach 42 --rental rnt_123",
+		Args:    naja.ExactArgs(1),
 		PreRunE: func(cmd *naja.Command, args []string) error {
 			return c.prepare(cmd, args[0])
 		},

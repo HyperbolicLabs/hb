@@ -66,13 +66,12 @@ hb account                    # show account command help
 hb account whoami             # show the user authenticated by the API key
 hb account balance            # show the credit balance and maximum overdraft
 hb account api-keys           # list remote API key metadata, never the secrets
-hb account balance --output json
+hb account balance --json
 ```
 
 Use `hb account key set` or `HYPERBOLIC_API_KEY` to supply a credential.
 These three commands only read from the API; `hb account key` manages the
-local credential.
-All three subcommands accept `--api-url` and `--output json`. In JSON, `whoami`
+local credential. All three accept `--api-url` and `--json`. In JSON, `whoami`
 includes the user's `id` and `email`, `balance` reports `balanceCents` and
 `maxOverdraftCents` in cents (text shows USD), and `api-keys` returns an array
 with metadata such as `publicId`, `last4`, `createdAt`, and `revokedAt`.
@@ -84,12 +83,12 @@ which API key `hb` uses. Add only an OpenSSH public key file (usually `.pub`),
 never its private key. Use the numeric key ID printed by `add` or `list`:
 
 ```sh
-hb ssh-key list
+hb ssh-key list --json
 hb ssh-key add ~/.ssh/id_ed25519.pub --name laptop
 hb ssh-key rename 42 --name workstation
-hb ssh-key attach 42 --rental "$rental_id"
-hb ssh-key list --rental "$rental_id"
-hb ssh-key detach 42 --rental "$rental_id" --yes
+hb ssh-key attach 42 --rental "$vm_id"  # VM supporting key changes
+hb ssh-key list --rental "$vm_id"
+hb ssh-key detach 42 --rental "$vm_id" --yes
 hb ssh-key remove 42 --yes
 ```
 
@@ -98,7 +97,7 @@ Detaching can prevent new SSH logins with that key, but does not delete it from
 your account. A key attached to a live rental cannot be removed. `detach` and
 `remove` prompt in a terminal; pass `--yes` when noninteractive or using JSON.
 
-All six operations accept `--output json`. `list` returns an array, and the
+All six operations accept `--json`. `list` returns an array, and the
 write commands return an object. `id` is the numeric key ID; attach and detach
 also return `rentalId` and `success`. If `add` reports an uncertain outcome, run
 `hb ssh-key list` against the same API and look for the reported fingerprint
@@ -151,23 +150,24 @@ GB-hour. Then select a region and size explicitly:
 
 ```sh
 hb volume create --region us-central-1 --size-gb 256 --label training-data
-hb volume list --output json
+hb volume list --json
 # Set volume_id to the storageVolumeId returned by create or list.
 hb volume update "$volume_id" --size-gb 512
 hb volume update "$volume_id" --label training-data-v2
-# Set rental_id to the ID of an eligible bare-metal rental.
-hb volume attach "$volume_id" --rental "$rental_id"
-hb volume terminate "$volume_id"
+# Set bm_id to the ID of an eligible bare-metal rental.
+hb volume attach "$volume_id" --rental "$bm_id"
+hb volume delete "$volume_id"
 ```
 
 Creation uses 256 GB increments. If you omit `--label`, the CLI generates a
 unique label and shows it on stderr before submission. Creation and resizing
-can change hourly storage charges. Termination permanently deletes the volume
-and its data. These three operations prompt in a terminal; pass `--yes` in a
-script or with `--output json`. A label-only update does not require confirmation.
+can change hourly storage charges. `delete` permanently removes the volume and
+its data; ending a rental does not delete its volumes. Creating, resizing, and
+deleting prompt in a terminal; pass `--yes` in a script or with `--json`. A
+label-only update does not require confirmation.
 
 Write responses acknowledge the request, not completion. Check `hb volume list`
-for the current status and attachments. `--output json` returns the SDK response:
+for the current status and attachments. `--json` returns the SDK response:
 options and list return arrays; volume records and write responses use
 `storageVolumeId` and, where available, `sizeInGb` and `attachedRentalIds`. A
 write acknowledged without a response body prints `null`.
@@ -175,7 +175,7 @@ Prices use `costPerGbHourCents` for options and `costPerHourCents` for owned
 volumes.
 
 The CLI does not retry writes. If creation reports an unknown outcome (exit
-status 3), run `hb volume list --output json` against the same API and look for
+status 3), run `hb volume list --json` against the same API and look for
 the submitted label and region. A missing match does not prove creation failed;
 verify the result before making another request to avoid duplicate charges.
 

@@ -20,7 +20,7 @@ func TestRootCommand(t *testing.T) {
 		{"terminate", []string{"terminate", "--help"}, []string{"hb terminate ID", "--yes", "--json"}},
 		{"account help", []string{"account"}, []string{"hb account [command]", "On this computer:", "On Hyperbolic:", "whoami", "balance", "api-keys"}},
 		{"key help", []string{"account", "key", "--help"}, []string{"hb account key set", "hb account key remove"}},
-		{"volume help", []string{"volume"}, []string{"hb volume", "options", "list", "create", "update", "attach", "terminate"}},
+		{"volume help", []string{"volume"}, []string{"hb volume", "options", "list", "create", "update", "attach", "delete"}},
 		{"version flag", []string{"--version"}, []string{"dev\n"}},
 		{"version", []string{"version"}, []string{"Version: ", "Sha: ", "Built at: "}},
 	} {

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/HyperbolicLabs/hyperbolic-go/hyperbolictest"
+	"github.com/naja-go/naja"
 
 	"github.com/HyperbolicLabs/hb/cmd"
 )
@@ -32,9 +33,13 @@ func (r *unreadInput) Read([]byte) (int, error) {
 
 func run(t *testing.T, args ...string) commandResult {
 	t.Helper()
+	return runSSHKey(t, cmd.NewRootCmd(), args...)
+}
+
+func runSSHKey(t *testing.T, root *naja.Command, args ...string) commandResult {
+	t.Helper()
 	var stdout, stderr bytes.Buffer
 	in := &unreadInput{}
-	root := cmd.NewRootCmd()
 	root.SetArgs(append([]string{"ssh-key"}, args...))
 	root.SetIn(in)
 	root.SetOut(&stdout)
@@ -123,7 +128,7 @@ func TestSSHKeyRejectsUnsafeURLBeforeInputOrRequest(t *testing.T) {
 		{"detach", "42", "--rental", "rnt_test"},
 	} {
 		t.Run(strings.Join(args[:min(len(args), 2)], " "), func(t *testing.T) {
-			requireFailure(t, run(t, append(args, "--api-url", "http://remote.example.com")...), "refusing plaintext")
+			requireFailure(t, run(t, append(args, "--api-url", "http://remote.example.com", "--json")...), "refusing plaintext")
 		})
 	}
 	if got := requests.Load(); got != 0 {
@@ -154,14 +159,18 @@ func TestSSHKeyValidatesFlagsBeforeRequest(t *testing.T) {
 	}
 }
 
-func TestSSHKeyGuardedWritesRequireYesWithoutTerminal(t *testing.T) {
+func TestSSHKeyGuardedWritesRequireYesInJSONOrWithoutTerminal(t *testing.T) {
 	setConfig(t, hyperbolictest.DefaultAPIKey)
 	srv, _ := unexpectedRequestServer(t)
 	for _, args := range [][]string{{"remove", "42"}, {"detach", "42", "--rental", "rnt_test"}} {
 		t.Run(args[0], func(t *testing.T) {
-			for _, output := range []string{"text", "json"} {
-				requireFailure(t, run(t, append(args, "--api-url", srv.URL, "--output", output)...), "pass --yes")
+			for _, flags := range [][]string{nil, {"--json"}, {"--output", "json"}} {
+				invocation := append(append([]string{}, args...), "--api-url", srv.URL)
+				requireFailure(t, run(t, append(invocation, flags...)...), "pass --yes")
 			}
+			root := cmd.NewRootCmd()
+			requireFailure(t, runSSHKey(t, root, append(args, "--api-url", "http://remote.example.com", "--json", "--yes")...), "refusing plaintext")
+			requireFailure(t, runSSHKey(t, root, append(args, "--api-url", srv.URL, "--json")...), "pass --yes")
 		})
 	}
 }

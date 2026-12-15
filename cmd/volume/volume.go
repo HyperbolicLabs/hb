@@ -15,7 +15,8 @@ const volumeShortDesc = "Manage network storage volumes"
 const volumeLongDesc = `Manage network storage volumes independently of GPU rentals.
 
 Use options to see available regions, capacity limits and prices, and list
-to see volumes you own. Volumes can be attached to bare-metal rentals.`
+to see volumes you own. Volumes can be attached to eligible bare-metal rentals.
+Ending a rental does not delete its volumes.`
 
 // NewVolumeCmd creates the volume command group. Run bare, it prints help.
 func NewVolumeCmd() *naja.Command {
@@ -23,8 +24,12 @@ func NewVolumeCmd() *naja.Command {
 		Use:   "volume",
 		Short: volumeShortDesc,
 		Long:  volumeLongDesc,
+		Example: `  hb volume options
+  hb volume list --json`,
+		Args: naja.NoArgs,
+		RunE: func(cmd *naja.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(NewOptionsCmd(), NewListCmd(), NewCreateCmd(), NewUpdateCmd(), NewAttachCmd(), NewTerminateCmd())
+	cmd.AddCommand(NewOptionsCmd(), NewListCmd(), NewCreateCmd(), NewUpdateCmd(), NewAttachCmd(), NewDeleteCmd())
 	return cmd
 }
 
