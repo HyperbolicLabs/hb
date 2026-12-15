@@ -14,9 +14,9 @@ func TestRootCommand(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{"banner", nil, []string{"Hyperbolic CLI", "Run hb --help"}},
+		{"banner", nil, []string{"Hyperbolic CLI", "hb gpus h100", "hb account key set", "hb rent h100", "hb status", "hb --help"}},
 		{"help", []string{"--help"}, []string{"The Hyperbolic CLI", "account", "gpus", "rent", "ssh-key", "version", "volume"}},
-		{"remote actions", []string{"--help"}, []string{"ssh", "exec", "forward", "cp", "terminate"}},
+		{"remote actions", []string{"help"}, []string{"ssh ID", "exec ID", "forward ID", "cp SRC DST", "terminate ID"}},
 		{"rent", []string{"rent", "--help"}, []string{"hb rent MODEL", "--ssh-key-id", "--yes", "--wait"}},
 		{"status", []string{"status", "--help"}, []string{"hb status [ID]", "--json"}},
 		{"wait", []string{"wait", "--help"}, []string{"hb wait ID", "--timeout", "--json"}},
@@ -45,6 +45,24 @@ func TestRootCommand(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRootHelpFollowsRentalWorkflow(t *testing.T) {
+	var out bytes.Buffer
+	root := cmd.NewRootCmd()
+	root.SetArgs([]string{"--help"})
+	root.SetOut(&out)
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	rest := out.String()
+	for _, next := range []string{"Rentals", "gpus", "rent ", "status", "wait", "terminate", "Work on a rental", "ssh ID", "Access and resources", "Environment:"} {
+		var found bool
+		_, rest, found = strings.Cut(rest, next)
+		if !found {
+			t.Fatalf("missing or misplaced %q in help:\n%s", next, out.String())
+		}
 	}
 }
 

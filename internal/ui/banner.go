@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"io"
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/term"
 )
 
 // Each Braille cell holds 2 × 4 dots, which keeps the curved gaps of the Hyperbolic logo.
@@ -17,14 +19,30 @@ const logo = `⢀⣴⣿⣦          ⣴⣿⣦⡀
 ⣾⣿⣿⣿⠏        ⠹⣿⣿⣿⣷
 ⠈⠻⣿⠟          ⠻⣿⠟⠁`
 
-// Banner is what hb prints when run with no command: the logo beside the
-// name, version and a pointer to --help.
-func Banner(version string) string {
+// Banner prints an offline quick start. Only measure the actual output terminal.
+func Banner(out io.Writer, version string) error {
+	var width int
+	if f, ok := out.(term.File); ok && term.IsTerminal(f.Fd()) {
+		width, _, _ = term.GetSize(f.Fd())
+	}
+	_, err := lipgloss.Fprintln(out, banner(version, width))
+	return err
+}
+
+func banner(version string, width int) string {
 	text := strings.Join([]string{
-		strong.Render("Hyperbolic CLI"),
-		muted.Render(version),
+		strong.Render("Hyperbolic CLI") + "  " + muted.Render(version),
 		"",
-		"Run hb --help to see what it can do.",
+		"hb gpus h100        Browse GPUs without a key",
+		"hb account key set  Save an API key",
+		"hb rent h100        Rent a machine",
+		"hb status           See active rentals",
+		"",
+		"hb --help           All commands and options",
 	}, "\n")
-	return "\n" + lipgloss.JoinHorizontal(lipgloss.Center, brand.Render(logo), "   ", text) + "\n"
+	mark := brand.Render(logo)
+	if width > 0 && lipgloss.Width(mark)+3+lipgloss.Width(text) > width {
+		return "\n" + mark + "\n\n" + text + "\n"
+	}
+	return "\n" + lipgloss.JoinHorizontal(lipgloss.Center, mark, "   ", text) + "\n"
 }
