@@ -39,16 +39,16 @@ API keys are not sent unencrypted over the network.
 A key adds spot prices and spot capacity, for accounts that have spot rentals.
 
 ```sh
-hb key set       # paste your key at the hidden prompt; it is checked, then saved
-hb key           # show which key is in use (last 4 characters only)
-hb key remove    # delete the saved key
+hb account key set       # verify and save a key at the hidden prompt
+hb account key           # show the source and last 4 characters offline
+hb account key remove    # forget the saved key without revoking it
 ```
 
 The key is saved to `~/.config/hyperbolic/config.json` (or under
 `XDG_CONFIG_HOME`), readable only by you. Config updates are written to a private
 `0600` temporary file, flushed and closed, then atomically renamed into place;
 a failed update leaves the previous config intact. It is also read from a pipe, such as
-`pbpaste | hb key set`, and never taken as an argument. `HYPERBOLIC_API_KEY`,
+`pbpaste | hb account key set`, and never taken as an argument. `HYPERBOLIC_API_KEY`,
 when set, is used instead of the saved key.
 
 Configuration is loaded with [ophio](https://github.com/naja-go/ophio). The JSON
@@ -69,8 +69,9 @@ hb account api-keys           # list remote API key metadata, never the secrets
 hb account balance --output json
 ```
 
-Use `hb key set` or `HYPERBOLIC_API_KEY` to supply a credential. These account
-commands only read from the API; `hb key` still manages the local credential.
+Use `hb account key set` or `HYPERBOLIC_API_KEY` to supply a credential.
+These three commands only read from the API; `hb account key` manages the
+local credential.
 All three subcommands accept `--api-url` and `--output json`. In JSON, `whoami`
 includes the user's `id` and `email`, `balance` reports `balanceCents` and
 `maxOverdraftCents` in cents (text shows USD), and `api-keys` returns an array

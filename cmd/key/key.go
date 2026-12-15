@@ -3,8 +3,6 @@ package key
 
 import (
 	"fmt"
-	"os"
-	"strings"
 
 	"github.com/naja-go/naja"
 
@@ -25,9 +23,9 @@ func NewKeyCmd() *naja.Command {
 		Use:   "key",
 		Short: keyShortDesc,
 		Long:  keyLongDesc,
-		Example: `  hb key           # show which key is in use (last 4 characters only)
-  hb key set       # paste your key at the hidden prompt; it is checked, then saved
-  hb key remove    # delete the saved key`,
+		Example: `  hb account key           # show the source and last 4 characters
+  hb account key set       # verify and save a key from a hidden prompt or pipe
+  hb account key remove    # forget the saved key without revoking it`,
 		Args: naja.NoArgs,
 		RunE: showKey,
 	}
@@ -40,7 +38,7 @@ func showKey(cmd *naja.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	msg := "No API key is set. Run hb key set to save one."
+	msg := "No API key is set. Run hb account key set to save one."
 	switch source {
 	case config.SourceEnv:
 		msg = fmt.Sprintf("Using the API key ending %s from HYPERBOLIC_API_KEY.", mask(key))
@@ -58,5 +56,6 @@ func mask(key string) string {
 }
 
 func envKeySet() bool {
-	return strings.TrimSpace(os.Getenv(config.EnvAPIKey)) != ""
+	_, source, _ := config.APIKey()
+	return source == config.SourceEnv
 }

@@ -25,7 +25,7 @@ import (
 const rentalsShortDesc = "Rent GPU machines, reach them over SSH, and terminate them"
 
 const rentalsLongDesc = `Rent GPU machines, reach them over SSH, and terminate them. Needs an API
-key (hb key set). SSH commands use the ssh and scp on your PATH.`
+key (hb account key set). SSH commands use the ssh and scp on your PATH.`
 
 // NewRentalsCmd creates the rentals command group.
 func NewRentalsCmd() *naja.Command {
@@ -77,7 +77,7 @@ func (s *session) prepare(cmd *naja.Command) error {
 		return err
 	}
 	if key == "" {
-		return errors.New("rentals need an API key: run `hb key set`, or set HYPERBOLIC_API_KEY")
+		return errors.New("rentals need an API key: run `hb account key set`, or set HYPERBOLIC_API_KEY")
 	}
 	s.client, err = client.New(apiURL, key)
 	return err
@@ -87,7 +87,7 @@ func (s *session) call(ctx context.Context, title string, fn func(context.Contex
 	wrapped := func(ctx context.Context) error {
 		err := fn(ctx)
 		if hyperbolic.IsUnauthorized(err) {
-			return fmt.Errorf("API rejected the API key (HTTP %d); run `hb key` to see which key is in use: %w", hyperbolic.StatusCode(err), err)
+			return fmt.Errorf("API rejected the API key (HTTP %d); run `hb account key` to see which key is in use: %w", hyperbolic.StatusCode(err), err)
 		}
 		return err
 	}

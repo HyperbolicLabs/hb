@@ -7,7 +7,6 @@ import (
 
 	"github.com/HyperbolicLabs/hb/cmd/account"
 	"github.com/HyperbolicLabs/hb/cmd/gpus"
-	"github.com/HyperbolicLabs/hb/cmd/key"
 	"github.com/HyperbolicLabs/hb/cmd/rentals"
 	"github.com/HyperbolicLabs/hb/cmd/sshkey"
 	"github.com/HyperbolicLabs/hb/cmd/version"
@@ -24,7 +23,7 @@ func NewRootCmd() *naja.Command {
 		Long: `The Hyperbolic CLI
 
 Environment:
-  HYPERBOLIC_API_KEY  Used instead of the key saved by hb key set.
+  HYPERBOLIC_API_KEY  Overrides the key saved by hb account key set.
   HYPERBOLIC_API_URL  Default for --api-url.
   NO_COLOR            Print plain output with no colors or borders.
   CLICOLOR_FORCE      Style output even when it is not a terminal.`,
@@ -43,7 +42,6 @@ Environment:
 		account.NewAccountCmd(),
 		gpus.NewGpusCmd(),
 		gpus.NewSpotCmd(),
-		key.NewKeyCmd(),
 		rentals.NewRentalsCmd(),
 		sshkey.NewSSHKeyCmd(),
 		version.NewVersionCmd(),
