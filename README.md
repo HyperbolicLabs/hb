@@ -18,16 +18,23 @@ A plain `go build` reports `dev` with unknown commit and build time.
 
 ```sh
 hb gpus
-hb gpus --gpu h100 --min-count 8
+hb gpus rtx --min-count 8
+hb gpus h100 --count 2 --type vm
 hb gpus --json
-hb gpus --watch --interval 1m
 ```
 
-The `hb gpus` table shows one row per GPU model, region, and machine type.
-It shows the largest size available for a single rental on each term (on-demand
-and spot), with a node count when the API provides enough detail. Prices are
-per GPU-hour, not for the whole rental. Use `--json` for every matching option,
-including smaller sizes and their full-rental hourly prices.
+`hb gpus [QUERY]` searches GPU model names by case-insensitive substring.
+Use `--type vm` or `--type bare-metal` to narrow the machine type and
+`--region` to select a region. `--gpu` is an alternative to `QUERY`, not an
+additional filter.
+
+The overview shows one row per GPU model, region, and machine type. It shows
+`MAX`, the largest available size for a single rental on each term (on-demand
+and spot), with a node count when known. Those prices are per GPU-hour
+(`$/GPU/HR`). Use `--count N` to see offers with exactly N GPUs and compare
+the hourly prices **for the whole rental**. Use `--min-count N` instead to
+explore sizes of N GPUs or larger. `--json` returns every matching API option,
+with raw fields and whole-rental hourly prices in cents.
 
 `hb gpus` needs no API key. Add `--api-url http://localhost:8080`, or set
 `HYPERBOLIC_API_URL`, to query a local API. API URLs must use HTTPS; HTTP

@@ -167,6 +167,78 @@ func TestGpus(t *testing.T) {
 	}
 }
 
+func TestGpusRejectsConflictingOrInvalidFilters(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"h100", "h200"}, "accepts at most 1 arg"},
+		{[]string{"h100", "--gpu=h100"}, "either QUERY or --gpu"},
+		{[]string{"--count=2", "--min-count=0"}, "either --count or --min-count"},
+		{[]string{"--count=0"}, "--count must be at least 1"},
+		{[]string{"--count=-1"}, "--count must be at least 1"},
+		{[]string{"--min-count=-1"}, "--min-count must be 0 or more"},
+		{[]string{"--type=virtual-machine"}, "--type must be vm or bare-metal"},
+		{[]string{"--type="}, "--type must be vm or bare-metal"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			srv := newFakeAPI(t, []api.RentalOption{h100Single})
+			got := run(context.Background(), NewGpusCmd(), append([]string{"--api-url", srv.URL}, tc.args...)...)
+			if got.err == nil || !strings.Contains(got.err.Error(), tc.want) {
+				t.Errorf("error = %v, want %q", got.err, tc.want)
+			}
+			if srv.requests.Load() != 0 || got.stdout != "" {
+				t.Errorf("invalid flags reached execution: %+v", got)
+			}
+		})
+	}
+}
+
+func TestGpusExactCountShowsTotalHourlyPrices(t *testing.T) {
+	spot := rtxEightWithSpot()
+	bareMetal := spot
+	bareMetal.MachineType = "bare-metal"
+	bareMetal.CostPerHourCents = 2800
+	tooLarge := spot
+	tooLarge.GPUCount = 16
+	tooSmall := spot
+	tooSmall.GPUCount = 4
+	soldOut := spot
+	soldOut.Region = "sold-out"
+	soldOut.TotalAvailable, soldOut.SpotAvailable = ptr(4), ptr(4)
+
+	srv := newFakeAPI(t, []api.RentalOption{h100Single, spot, bareMetal, tooLarge, tooSmall, soldOut})
+	got := run(context.Background(), NewGpusCmd(), "RTX", "--api-url", srv.URL, "--count", "8", "--type", "vm")
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	lines := strings.Split(got.stdout, "\n")
+	if got := strings.Join(strings.Fields(lines[0]), " "); got != "GPU COUNT TYPE REGION ON-DEMAND/HR SPOT/HR SPOT NOTICE" {
+		t.Errorf("unexpected price headers: %q", got)
+	}
+	if len(lines) < 2 || strings.Join(strings.Fields(lines[1]), " ") != "rtx-6000-pro 8 vm us-east-4 $16.72 $10.32 5 min" {
+		t.Errorf("stdout = %q, want the 8-GPU VM's total rates", got.stdout)
+	}
+	if strings.Count(got.stdout, "rtx-6000-pro") != 1 || strings.Contains(got.stdout, "h100") {
+		t.Errorf("stdout = %q, want only the available exact-size VM offer", got.stdout)
+	}
+	if !strings.Contains(got.stdout, "Prices are for the whole rental.") {
+		t.Errorf("stdout does not explain rates: %q", got.stdout)
+	}
+
+	got = run(context.Background(), NewGpusCmd(), "--api-url", srv.URL, "--gpu", "rTx", "--count", "8", "--type", "bare-metal", "--json")
+	var options []api.RentalOption
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	if err := json.Unmarshal([]byte(got.stdout), &options); err != nil {
+		t.Fatal(err)
+	}
+	if len(options) != 1 || options[0].MachineType != "bare-metal" || options[0].GPUCount != 8 || options[0].CostPerHourCents != 2800 {
+		t.Errorf("JSON should preserve the original matching option and units: %+v", options)
+	}
+}
+
 func TestGpusSummarizesLargestRentalsByLocation(t *testing.T) {
 	srv := newFakeAPI(t, json.RawMessage(`[
 		{"enabled":true,"gpuType":"h200","region":"us-east-1","machineType":"virtual-machine","gpuCount":256,"costPerHourCents":102400,"totalAvailable":256,"nodes":[{"gpuCount":8}]},

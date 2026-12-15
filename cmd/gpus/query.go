@@ -32,6 +32,8 @@ const minInterval = 10 * time.Second
 // query is the flags and state hb gpus and hb spot share.
 type query struct {
 	filter   rentaloptions.Filter
+	gpu      string
+	machine  string
 	apiURL   string
 	json     bool
 	interval time.Duration
@@ -44,9 +46,11 @@ type query struct {
 
 func (q *query) addFlags(cmd *naja.Command) {
 	flags := cmd.Flags()
-	flags.NewVar(&q.filter.GPU, "gpu", "", "only GPU types containing this text, e.g. h100")
+	flags.NewVar(&q.gpu, "gpu", "", "GPU model search (alternative to QUERY)")
 	flags.NewVar(&q.filter.Region, "region", "", "only this region, e.g. us-east-4")
+	flags.NewVar(&q.filter.Count, "count", 0, "only offers with exactly this many GPUs; show total hourly prices")
 	flags.NewVar(&q.filter.MinCount, "min-count", 0, "only options with at least this many GPUs")
+	flags.NewVar(&q.machine, "type", "", "machine type: vm or bare-metal")
 	flags.NewVar(&q.json, "json", false, "print the matching options as JSON")
 	flags.NewVar(&q.interval, "interval", defaultInterval, fmt.Sprintf("time between polls (minimum %s)", q.minInterval()))
 	config.AddAPIURLFlag(cmd, &q.apiURL)
@@ -60,7 +64,33 @@ func (q *query) minInterval() time.Duration {
 }
 
 // prepare resolves configuration, validates flags and builds the SDK client.
-func (q *query) prepare(cmd *naja.Command) error {
+func (q *query) prepare(cmd *naja.Command, args []string) error {
+	flags := cmd.Flags()
+	q.filter.GPU = q.gpu
+	if len(args) > 0 {
+		if flags.Changed("gpu") {
+			return errors.New("use either QUERY or --gpu, not both")
+		}
+		q.filter.GPU = args[0]
+	}
+	if flags.Changed("count") {
+		if flags.Changed("min-count") {
+			return errors.New("use either --count or --min-count, not both")
+		}
+		if q.filter.Count < 1 {
+			return errors.New("--count must be at least 1")
+		}
+	}
+	switch {
+	case q.machine == "vm":
+		q.filter.MachineType = string(hyperbolic.RentalTypeVirtualMachine)
+	case q.machine == string(hyperbolic.RentalTypeBareMetal):
+		q.filter.MachineType = string(hyperbolic.RentalTypeBareMetal)
+	case !flags.Changed("type"):
+		q.filter.MachineType = ""
+	default:
+		return errors.New("--type must be vm or bare-metal")
+	}
 	if q.filter.MinCount < 0 {
 		return errors.New("--min-count must be 0 or more")
 	}
