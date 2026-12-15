@@ -18,24 +18,27 @@ import (
 
 // API holds the shared flags and resolved client for one command execution.
 type API struct {
-	baseURL string
-	output  string
+	baseURL    string
+	jsonFlag   bool
+	outputFlag string
+	json       bool
 
 	URL    string
 	Client *hyperbolic.Client
 }
 
-// AddFlags registers --api-url and --output.
+// AddFlags registers --api-url and --json, with --output for compatibility.
 func (a *API) AddFlags(cmd *naja.Command) {
 	config.AddAPIURLFlag(cmd, &a.baseURL)
-	cmd.Flags().NewVar(&a.output, "output", "text", "output format (text or json)")
+	cmd.Flags().NewVar(&a.jsonFlag, "json", false, "print the result as JSON")
+	cmd.Flags().NewVar(&a.outputFlag, "output", "text", "output format (text or json)").Hidden = true
 }
 
 // Prepare validates output and the endpoint before loading credentials.
 func (a *API) Prepare(cmd *naja.Command) error {
-	a.URL, a.Client = "", nil
-	if a.output != "text" && a.output != "json" {
-		return fmt.Errorf("unknown output format %q; use text or json", a.output)
+	a.URL, a.Client, a.json = "", nil, false
+	if err := a.prepareOutput(cmd); err != nil {
+		return err
 	}
 	baseURL, err := config.ResolveAPIURL(cmd, a.baseURL)
 	if err != nil {
@@ -59,8 +62,26 @@ func (a *API) Prepare(cmd *naja.Command) error {
 	return nil
 }
 
+func (a *API) prepareOutput(cmd *naja.Command) error {
+	jsonFlag, outputFlag := cmd.Flags().Lookup("json"), cmd.Flags().Lookup("output")
+	jsonSet, outputSet := jsonFlag.Changed, outputFlag.Changed
+	json, output := a.jsonFlag, a.outputFlag
+	// Naja keeps the parsed values between executions.
+	a.jsonFlag, a.outputFlag = false, "text"
+	jsonFlag.Changed, outputFlag.Changed = false, false
+
+	if output != "text" && output != "json" {
+		return fmt.Errorf("unknown output format %q; use text or json", output)
+	}
+	if jsonSet && outputSet && json != (output == "json") {
+		return errors.New("--json and --output select different output formats")
+	}
+	a.json = json || output == "json"
+	return nil
+}
+
 // JSON reports whether the user selected machine-readable output.
-func (a *API) JSON() bool { return a.output == "json" }
+func (a *API) JSON() bool { return a.json }
 
 // WriteJSON writes one JSON value on stdout.
 func WriteJSON(cmd *naja.Command, result any) error {

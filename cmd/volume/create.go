@@ -15,8 +15,8 @@ const createShortDesc = "Request a billable storage volume"
 const createLongDesc = `Request a network storage volume in a specific region.
 
 Use hb volume options to check region availability, size limits and hourly prices.
-A unique label is generated if --label is omitted. Creation may not be complete
-when the request is acknowledged; check hb volume list for the current state.`
+A unique label is generated if --label is omitted. Creation requires confirmation;
+pass --yes with --json or without a terminal. Check hb volume list for the current state.`
 
 const createSizeStepGB = 256
 
@@ -34,10 +34,11 @@ func NewCreateCmd() *naja.Command { return newCreateCmd(&createCommander{}) }
 
 func newCreateCmd(cmder *createCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "create --region REGION --size-gb N [--label LABEL]",
-		Short: createShortDesc,
-		Long:  createLongDesc,
-		Args:  naja.NoArgs,
+		Use:     "create --region REGION --size-gb N [--label LABEL]",
+		Short:   createShortDesc,
+		Long:    createLongDesc,
+		Example: "  hb volume create --region us-central-1 --size-gb 256 --label training-data",
+		Args:    naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
 		},
@@ -89,7 +90,7 @@ func (c *createCommander) prepare(cmd *naja.Command) error {
 func (c *createCommander) run(cmd *naja.Command) error {
 	result, err := c.api.Client.StorageVolumes.Create(cmd.Context(), c.params)
 	if err != nil {
-		reconcile := fmt.Sprintf("check `hb volume list --output json` against the same API for label %q in region %q (a missing match is not proof of failure)", c.params.Label, c.params.Region)
+		reconcile := fmt.Sprintf("check `hb volume list --json` against the same API for label %q in region %q (a missing match is not proof of failure)", c.params.Label, c.params.Region)
 		return command.MutationError("create storage volume", err, reconcile)
 	}
 	target := fmt.Sprintf("storage volume %q", c.params.Label)

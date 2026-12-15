@@ -9,8 +9,9 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/command"
 )
 
-const removeShortDesc = "Delete a saved SSH public key"
-const removeLongDesc = `Delete an SSH public key from your account. Keys attached to live rentals cannot be deleted.`
+const removeShortDesc = "Remove a saved SSH public key from your account"
+const removeLongDesc = `Remove an SSH public key from your account. Keys attached to live rentals cannot
+be removed. Pass --yes with --json or without a terminal.`
 
 type removeCommander struct {
 	api command.API
@@ -20,10 +21,11 @@ type removeCommander struct {
 
 func newRemoveCmd(c *removeCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "remove KEY_ID",
-		Short: removeShortDesc,
-		Long:  removeLongDesc,
-		Args:  naja.ExactArgs(1),
+		Use:     "remove KEY_ID",
+		Short:   removeShortDesc,
+		Long:    removeLongDesc,
+		Example: "  hb ssh-key remove 42 --yes --json",
+		Args:    naja.ExactArgs(1),
 		PreRunE: func(cmd *naja.Command, args []string) error {
 			return c.prepare(cmd, args[0])
 		},
@@ -37,6 +39,8 @@ func newRemoveCmd(c *removeCommander) *naja.Command {
 }
 
 func (c *removeCommander) prepare(cmd *naja.Command, rawID string) error {
+	yes := c.yes
+	c.yes = false
 	id, err := parseKeyID(rawID)
 	if err != nil {
 		return err
@@ -45,14 +49,11 @@ func (c *removeCommander) prepare(cmd *naja.Command, rawID string) error {
 	if err := c.api.Prepare(cmd); err != nil {
 		return err
 	}
-	return command.CheckConfirmation(cmd, c.api.JSON(), c.yes)
+	detail := fmt.Sprintf("Remove SSH key %d from your account? It will no longer be available for new rentals.", c.id)
+	return command.Confirm(cmd, c.api.JSON(), yes, detail)
 }
 
 func (c *removeCommander) run(cmd *naja.Command) error {
-	detail := fmt.Sprintf("Delete SSH key %d from your account? It will no longer be available for new rentals.", c.id)
-	if err := command.Confirm(cmd, c.api.JSON(), c.yes, detail); err != nil {
-		return err
-	}
 	key, err := c.api.Client.SSHKeys.Delete(cmd.Context(), hyperbolic.DeleteSSHKeyParams{ID: c.id})
 	if err != nil {
 		if hyperbolic.HasCode(err, hyperbolic.CodeSSHPublicKeyInUse) || hyperbolic.StatusCode(err) == 409 {

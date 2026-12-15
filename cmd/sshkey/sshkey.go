@@ -20,7 +20,9 @@ func NewSSHKeyCmd() *naja.Command {
 		Use:   "ssh-key",
 		Short: sshKeyShortDesc,
 		Long:  sshKeyLongDesc,
-		Args:  naja.NoArgs,
+		Example: `  hb ssh-key list --json
+  hb ssh-key add ~/.ssh/id_ed25519.pub --name laptop`,
+		Args: naja.NoArgs,
 		RunE: func(cmd *naja.Command, _ []string) error {
 			return cmd.Help()
 		},

@@ -65,7 +65,7 @@ func TestSSHKeyAttachAndDetachEligibleRental(t *testing.T) {
 				ID       int    `json:"id"`
 				RentalID string `json:"rentalId"`
 				Success  bool   `json:"success"`
-			}](t, run(t, append(args, "--output", "json")...))
+			}](t, run(t, append(args, "--json")...))
 			if machine.ID != 42 || machine.RentalID != "rnt_test" || !machine.Success {
 				t.Fatalf("unexpected machine output: %+v", machine)
 			}

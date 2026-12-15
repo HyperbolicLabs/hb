@@ -17,7 +17,7 @@ func TestSSHKeyAccountLifecycle(t *testing.T) {
 	public, fingerprint := testKey(t)
 	keyFile := writeKeyFile(t, public+"\r\n")
 
-	added := decode[hyperbolic.SSHKey](t, run(t, "add", keyFile, "--name", "laptop", "--api-url", srv.URL, "--output", "json"))
+	added := decode[hyperbolic.SSHKey](t, run(t, "add", keyFile, "--name", "laptop", "--api-url", srv.URL, "--json"))
 	if added.ID <= 0 || added.Name.GetOrEmpty() != "laptop" || added.PublicKey != public {
 		t.Fatalf("added = %+v", added)
 	}
@@ -33,12 +33,12 @@ func TestSSHKeyAccountLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed := decode[[]hyperbolic.SSHKeyWithLiveRentalCount](t, run(t, "list", "--api-url", srv.URL, "--output", "json"))
+	listed := decode[[]hyperbolic.SSHKeyWithLiveRentalCount](t, run(t, "list", "--api-url", srv.URL, "--json"))
 	if len(listed) != 2 || listed[1].ID != added.ID || listed[1].LiveRentalCount != 1 {
 		t.Fatalf("account list = %+v", listed)
 	}
 
-	forRental := decode[[]hyperbolic.SSHKey](t, run(t, "list", "--rental", rental.RentalID, "--api-url", srv.URL, "--output", "json"))
+	forRental := decode[[]hyperbolic.SSHKey](t, run(t, "list", "--rental", rental.RentalID, "--api-url", srv.URL, "--json"))
 	if len(forRental) != 1 || forRental[0].ID != added.ID {
 		t.Fatalf("rental list = %+v, want only added key", forRental)
 	}
@@ -50,7 +50,7 @@ func TestSSHKeyAccountLifecycle(t *testing.T) {
 		}
 	}
 
-	renamed := decode[hyperbolic.SSHKey](t, run(t, "rename", id, "--name", "workstation", "--api-url", srv.URL, "--output", "json"))
+	renamed := decode[hyperbolic.SSHKey](t, run(t, "rename", id, "--name", "workstation", "--api-url", srv.URL, "--json"))
 	if renamed.ID != added.ID || renamed.Name.GetOrEmpty() != "workstation" || renamed.PublicKey != added.PublicKey {
 		t.Fatalf("renamed = %+v", renamed)
 	}
@@ -58,7 +58,7 @@ func TestSSHKeyAccountLifecycle(t *testing.T) {
 	if _, err := srv.Client(t).Rentals.DetachSSHKey(t.Context(), hyperbolic.DetachSSHKeyParams{RentalID: rental.RentalID, SSHPublicKeyID: added.ID}); err != nil {
 		t.Fatal(err)
 	}
-	removed := decode[hyperbolic.DeletedSSHKey](t, run(t, "remove", id, "--yes", "--api-url", srv.URL, "--output", "json"))
+	removed := decode[hyperbolic.DeletedSSHKey](t, run(t, "remove", id, "--yes", "--api-url", srv.URL, "--json"))
 	if removed.ID != added.ID {
 		t.Fatalf("removed = %+v", removed)
 	}
@@ -83,7 +83,7 @@ func TestSSHKeyListEmptyJSONArray(t *testing.T) {
 	}))
 	defer srv.Close()
 	for _, args := range [][]string{{"list"}, {"list", "--rental", "rnt_test"}} {
-		result := run(t, append(args, "--api-url", srv.URL, "--output", "json")...)
+		result := run(t, append(args, "--api-url", srv.URL, "--json")...)
 		requireSuccess(t, result)
 		if got := strings.TrimSpace(result.out); got != "[]" {
 			t.Errorf("%v = %q, want []", args, got)
