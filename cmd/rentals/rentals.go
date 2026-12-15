@@ -1,4 +1,4 @@
-// Package rentals holds hb rentals (alias hb rent), mapped to the SDK's Rentals service.
+// Package rentals holds the commands that operate on GPU rentals.
 package rentals
 
 import (
@@ -21,24 +21,6 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
-
-const rentalsShortDesc = "Rent a GPU machine"
-
-const rentalsLongDesc = `Rent a GPU machine. Use hb status to list your active rentals.`
-
-// NewRentalsCmd creates the rentals command group.
-func NewRentalsCmd() *naja.Command {
-	cmd := &naja.Command{
-		Use:     "rentals",
-		Aliases: []string{"rent"},
-		Short:   rentalsShortDesc,
-		Long:    rentalsLongDesc,
-		Example: `  hb rentals up --gpu h100 --wait`,
-		Args:    naja.NoArgs,
-	}
-	cmd.AddCommand(newUpCmd(&upCommander{}))
-	return cmd
-}
 
 type session struct {
 	apiURL string

@@ -137,26 +137,41 @@ messages go to stderr.
 
 ## Rent a machine and use it
 
-`hb rent` is short for `hb rentals`. These commands need an API key.
+`hb rent MODEL` selects the cheapest available offer for the exact GPU model
+(ignoring case). The default is one on-demand GPU in a VM. Choose a size with
+`--count`, restrict the search with `--region` or `--type bare-metal`, or
+request interruptible capacity with `--spot`. The preview shows the current
+hourly rate for the whole rental, not a price lock. An API key is required.
 
 ```sh
-id=$(hb rent up --gpu h100 --wait)   # rent, then wait until it accepts SSH
+hb gpus h100 --count 1 --type vm      # compare prices without renting
+id=$(hb rent h100 --ssh-key ~/.ssh/id_ed25519.pub) || exit $?
 hb status                             # your active rentals
 hb status "$id"                       # inspect one active or ended rental
-hb wait "$id" --timeout 5m            # wait again without buying another machine
+hb wait "$id" --timeout 5m            # wait without buying another machine
 hb exec "$id" -- nvidia-smi           # run a command; hb exits with its status
 hb ssh "$id"                          # open a shell
 hb forward "$id" 8000                 # reach port 8000 on it at localhost:8000
 hb cp train.py "$id":                 # copy files; -r for directories
 hb cp -r "$id":checkpoints ./out      # save your work before terminating
 hb terminate "$id"                    # terminate it; asks first, or pass --yes
-hb rent up --gpu h100 --spot          # rent at the spot price instead
 ```
 
-`up` never resubmits a create request. If it can't tell whether the rental
-was created, check `hb status` for its label before running `up` again. A
-rental keeps billing after you disconnect. `hb terminate ID` deletes its local
-disk. It requires `--yes` without an interactive terminal or with `--json`.
+If you have one saved SSH key, `hb rent` uses it. Choose among several with
+`--ssh-key-id 42` from `hb ssh-key list`, or supply a public key file with
+`--ssh-key`. Review the key and price before confirming. If needed, `hb` saves
+the public key to your account after confirmation, before requesting a rental.
+Both `rent` and `terminate` require `--yes` without an interactive terminal
+or with `--json`. Termination deletes the local disk; disconnecting does not
+stop billing.
+
+`rent` writes the ID to stdout, with progress and next steps on stderr.
+Add `--wait` to print the ID only once SSH is ready. For scripts, capture
+the ID first and run `hb wait "$id"` separately so you have it on timeout.
+
+`hb` never resubmits a create request. If the outcome is unknown (exit 3),
+check `hb status` on the same API for the label and region before trying
+again. Labels need not be unique. A missing match does not prove failure.
 
 `hb status` includes pending machines, hourly rates when available and
 scheduled spot interruptions. `hb status ID` shows node and connection details

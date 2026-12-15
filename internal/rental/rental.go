@@ -1,4 +1,4 @@
-// Package rental reads rentals through the SDK for the hb rentals commands.
+// Package rental reads GPU rentals through the SDK.
 package rental
 
 import (

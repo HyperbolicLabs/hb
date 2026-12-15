@@ -115,15 +115,6 @@ func loggedArgs(t *testing.T, log string) []string {
 	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 }
 
-func TestRentAlias(t *testing.T) {
-	root := &naja.Command{Use: "hb"}
-	root.AddCommand(NewRentalsCmd())
-	got := run(context.Background(), root, "rent", "--help")
-	if got.err != nil || !strings.Contains(got.stdout, "hb rentals") || !strings.Contains(got.stdout, "Aliases:") {
-		t.Fatalf("hb rent --help = %+v", got)
-	}
-}
-
 func TestStatusTable(t *testing.T) {
 	srv := newServer(t)
 	got := run(context.Background(), NewStatusCmd())
@@ -162,7 +153,7 @@ func TestPreparationRejectsBadConfigWithoutRequests(t *testing.T) {
 	}{
 		{"status", NewStatusCmd, nil},
 		{"wait", NewWaitCmd, []string{"rnt_x"}},
-		{"up", func() *naja.Command { return newUpCmd(&upCommander{}) }, []string{"--gpu", "h100"}},
+		{"rent", NewRentCmd, []string{"h100", "--yes"}},
 		{"terminate", NewTerminateCmd, []string{"rnt_x", "--yes"}},
 		{"ssh", NewSSHCmd, []string{"rnt_x"}},
 		{"exec", NewExecCmd, []string{"rnt_x", "true"}},
