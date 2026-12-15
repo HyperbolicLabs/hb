@@ -67,7 +67,7 @@ func newSpotCmd(cmder *spotCommander) *naja.Command {
 }
 
 func (c *spotCommander) prepare(cmd *naja.Command) error {
-	if err := c.query.prepare(cmd); err != nil {
+	if err := c.query.prepare(cmd, nil); err != nil {
 		return err
 	}
 	// Notification history belongs to one execution, even if a caller reuses

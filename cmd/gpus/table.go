@@ -69,6 +69,10 @@ type largestRentals struct {
 	hasOnDemand    bool
 }
 
+func rentableOnDemand(o rentaloptions.RentalOption) bool {
+	return o.Enabled && !o.SpotOnly && (o.TotalAvailable == nil || *o.TotalAvailable >= o.GPUCount)
+}
+
 func rentableOnSpot(o rentaloptions.RentalOption) bool {
 	return o.Enabled && o.SupportsSpot && o.SpotCostPerHourCents != nil && o.HasSpotCapacity()
 }
@@ -81,7 +85,7 @@ func largestByLocation(options []rentaloptions.RentalOption) map[gpuLocation]lar
 		group := groups[key]
 		if !o.SpotOnly {
 			group.hasOnDemand = true
-			if o.Enabled && (o.TotalAvailable == nil || *o.TotalAvailable >= o.GPUCount) &&
+			if rentableOnDemand(*o) &&
 				(group.onDemand == nil || o.GPUCount > group.onDemand.GPUCount ||
 					o.GPUCount == group.onDemand.GPUCount && o.CostPerHourCents < group.onDemand.CostPerHourCents) {
 				group.onDemand = o
@@ -138,6 +142,43 @@ func gpusTable(options []rentaloptions.RentalOption, styled bool) string {
 			{Text: key.gpu, Tone: ui.Strong}, {Text: key.region}, {Text: key.machine},
 			onDemand, onDemandPrice, spot, spotPrice,
 		})
+	}
+	return ui.Table(columns, rows, styled)
+}
+
+func displayMachineType(machine string) string {
+	if machine == "virtual-machine" {
+		return "vm"
+	}
+	return machine
+}
+
+func exactGpusTable(options []rentaloptions.RentalOption, styled bool) string {
+	columns := []ui.Column{
+		{Header: "GPU"}, {Header: "COUNT", Right: true}, {Header: "TYPE"}, {Header: "REGION"},
+		{Header: "ON-DEMAND/HR", Right: true}, {Header: "SPOT/HR", Right: true}, {Header: "SPOT NOTICE", Right: true},
+	}
+	rows := make([][]ui.Cell, 0, len(options))
+	for _, o := range options {
+		onDemand, spot, notice := ui.NotApplicable, ui.NotApplicable, ui.NotApplicable
+		onDemandRentable, spotRentable := rentableOnDemand(o), rentableOnSpot(o)
+		if !onDemandRentable && !spotRentable {
+			continue
+		}
+		if onDemandRentable {
+			onDemand = ui.Cell{Text: dollars(o.CostPerHourCents)}
+		}
+		if spotRentable {
+			spot = spotPriceCell(o, 1)
+			notice = noticeCell(o)
+		}
+		rows = append(rows, []ui.Cell{
+			{Text: o.GPUType, Tone: ui.Strong}, {Text: strconv.Itoa(o.GPUCount)},
+			{Text: displayMachineType(o.MachineType)}, {Text: o.Region}, onDemand, spot, notice,
+		})
+	}
+	if len(rows) == 0 {
+		return ""
 	}
 	return ui.Table(columns, rows, styled)
 }

@@ -20,9 +20,10 @@ const gpusLongDesc = `Show GPU configurations available to rent, with prices.
 This needs no API key. Use hb account key set to see spot prices
 and spot capacity if your account has spot rentals.
 
-The table shows one row per GPU model, region, and machine type. It lists
-the largest rentable size and price per GPU-hour for each term separately.
-Use --json to see every matching rental option.`
+QUERY searches GPU model names, ignoring case. The overview shows the
+largest rentable size and price per GPU-hour for each term. Use --count
+to compare whole-rental hourly prices for an exact number of GPUs, and
+--json to see every matching rental option.`
 
 type gpusCommander struct {
 	query query
@@ -36,15 +37,16 @@ func NewGpusCmd() *naja.Command {
 
 func newGpusCmd(cmder *gpusCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "gpus",
+		Use:   "gpus [QUERY]",
 		Short: gpusShortDesc,
 		Long:  gpusLongDesc,
-		Example: `  hb gpus --gpu h100 --min-count 8
+		Example: `  hb gpus rtx --min-count 8
+  hb gpus h100 --count 2 --type vm
   hb gpus --json
   hb gpus --watch --interval 1m`,
-		Args: naja.NoArgs,
-		PreRunE: func(cmd *naja.Command, _ []string) error {
-			return cmder.prepare(cmd)
+		Args: naja.MaximumNArgs(1),
+		PreRunE: func(cmd *naja.Command, args []string) error {
+			return cmder.prepare(cmd, args)
 		},
 		RunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.run(cmd)
@@ -56,8 +58,8 @@ func newGpusCmd(cmder *gpusCommander) *naja.Command {
 	return cmd
 }
 
-func (c *gpusCommander) prepare(cmd *naja.Command) error {
-	return c.query.prepare(cmd)
+func (c *gpusCommander) prepare(cmd *naja.Command, args []string) error {
+	return c.query.prepare(cmd, args)
 }
 
 func (c *gpusCommander) run(cmd *naja.Command) error {
@@ -87,14 +89,24 @@ func (c *gpusCommander) show(ctx context.Context, out io.Writer) error {
 
 func (q *query) renderGpus(options []rentaloptions.RentalOption) string {
 	hasKey := q.hasKey
+	const noMatch = "No matching GPU configurations are available right now."
 	if len(options) == 0 {
 		if q.filter.SpotOnly && !hasKey {
 			return "No spot options. Renting on spot needs an API key from an account with spot rentals: " + keyHint + "."
 		}
-		return "No matching GPU configurations are available right now."
+		return noMatch
 	}
 
-	table := gpusTable(options, q.styled)
+	var table string
+	if q.filter.Count > 0 {
+		table = exactGpusTable(options, q.styled)
+		if table == "" {
+			return noMatch
+		}
+		table += "\n\nPrices are for the whole rental."
+	} else {
+		table = gpusTable(options, q.styled)
+	}
 	if slices.ContainsFunc(options, rentableOnSpot) {
 		return table
 	}

@@ -129,10 +129,12 @@ func List(ctx context.Context, client *hyperbolic.Client) ([]RentalOption, error
 
 // Filter narrows a list of rental options. Zero fields match everything.
 type Filter struct {
-	GPU      string // case-insensitive substring of the GPU type
-	Region   string // exact region, ignoring case
-	MinCount int
-	SpotOnly bool // only options the caller can rent on spot
+	GPU         string // case-insensitive substring of the GPU type
+	Region      string // exact region, ignoring case
+	Count       int
+	MinCount    int
+	MachineType string // exact API machine type
+	SpotOnly    bool   // only options the caller can rent on spot
 }
 
 // Apply returns the matching options, sorted by GPU type, GPU count and region.
@@ -143,7 +145,9 @@ func (f Filter) Apply(options []RentalOption) []RentalOption {
 		switch {
 		case !strings.Contains(strings.ToLower(o.GPUType), gpu),
 			f.Region != "" && !strings.EqualFold(o.Region, f.Region),
+			f.Count != 0 && o.GPUCount != f.Count,
 			o.GPUCount < f.MinCount,
+			f.MachineType != "" && o.MachineType != f.MachineType,
 			f.SpotOnly && !o.SupportsSpot:
 			continue
 		}

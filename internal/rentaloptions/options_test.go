@@ -155,9 +155,9 @@ func TestHasSpotCapacity(t *testing.T) {
 
 func TestFilterApply(t *testing.T) {
 	options := []RentalOption{
-		{GPUType: "rtx-6000-pro", GPUCount: 8, Region: "us-east-4", SupportsSpot: true},
-		{GPUType: "h100", GPUCount: 16, Region: "uk-southeast-3"},
-		{GPUType: "h100", GPUCount: 1, Region: "us-east-1"},
+		{GPUType: "rtx-6000-pro", GPUCount: 8, Region: "us-east-4", MachineType: "virtual-machine", SupportsSpot: true},
+		{GPUType: "h100", GPUCount: 16, Region: "uk-southeast-3", MachineType: "bare-metal"},
+		{GPUType: "h100", GPUCount: 1, Region: "us-east-1", MachineType: "virtual-machine"},
 	}
 	for _, tc := range []struct {
 		name   string
@@ -168,7 +168,9 @@ func TestFilterApply(t *testing.T) {
 		{"GPU by case-insensitive substring", Filter{GPU: "RTX"}, []string{"rtx-6000-pro/8"}},
 		{"region exactly", Filter{Region: "us-east-1"}, []string{"h100/1"}},
 		{"region is not a prefix match", Filter{Region: "us-east"}, []string{}},
+		{"exact count", Filter{Count: 8}, []string{"rtx-6000-pro/8"}},
 		{"minimum count", Filter{MinCount: 8}, []string{"h100/16", "rtx-6000-pro/8"}},
+		{"machine type", Filter{MachineType: "bare-metal"}, []string{"h100/16"}},
 		{"spot only", Filter{SpotOnly: true}, []string{"rtx-6000-pro/8"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
