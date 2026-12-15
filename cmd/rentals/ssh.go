@@ -14,13 +14,16 @@ type sshCommander struct {
 	conn conn
 }
 
+// NewSSHCmd opens a shell on a running rental.
+func NewSSHCmd() *naja.Command { return newSSHCmd(&sshCommander{}) }
+
 func newSSHCmd(cmder *sshCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "ssh <rental-id>",
+		Use:   "ssh ID",
 		Short: sshShortDesc,
 		Long:  sshLongDesc,
-		Example: `  hb rentals ssh <rental-id>
-  hb rentals ssh <rental-id> --node 1 -i ~/.ssh/id_ed25519`,
+		Example: `  hb ssh ID
+  hb ssh --node 1 -i ~/.ssh/id_ed25519 ID`,
 		Args: naja.ExactArgs(1),
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)

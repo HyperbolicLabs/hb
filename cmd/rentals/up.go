@@ -28,7 +28,7 @@ const upShortDesc = "Rent a GPU machine, on demand or on spot, and optionally wa
 
 const upLongDesc = `Rent the cheapest available GPU machine that matches the flags, and print
 its id. --spot rents at the spot price. --wait waits until SSH answers; the
-rental bills until hb rentals down, even if waiting stops.`
+rental bills until hb terminate ID, even if waiting stops.`
 
 // TODO: use hyperbolic.TermTypeSpot once hyperbolic-go#34 is released.
 const termTypeSpot hyperbolic.TermType = "spot"
@@ -186,7 +186,7 @@ func (c *upCommander) run(cmd *naja.Command) error {
 	if err != nil {
 		return err
 	}
-	c.session.say(errw, ui.Good, fmt.Sprintf("Rental %s accepts SSH. Connect with %s.", em(id), em("hb rentals ssh "+id)))
+	c.session.say(errw, ui.Good, fmt.Sprintf("Rental %s accepts SSH. Connect with %s.", em(id), em("hb ssh "+id)))
 	if c.json {
 		return printJSON(out, r)
 	}
@@ -338,7 +338,7 @@ func (c *upCommander) recoverByLabel(ctx context.Context, started time.Time) (hy
 func (c *upCommander) waitReady(parent context.Context, errw io.Writer, id string) (hyperbolic.RentalWithStatus, error) {
 	ctx, cancel := context.WithTimeout(parent, c.timeout)
 	defer cancel()
-	stillRunning := fmt.Sprintf("it is still running and billing; check it with `hb rentals ls`, or terminate it with `hb rentals down %s`", id)
+	stillRunning := fmt.Sprintf("it is still running and billing; check it with `hb rentals ls`, or terminate it with `hb terminate %s`", id)
 
 	var last hyperbolic.RentalStatus
 	for {

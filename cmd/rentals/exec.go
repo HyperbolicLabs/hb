@@ -17,13 +17,16 @@ type execCommander struct {
 	conn conn
 }
 
+// NewExecCmd runs a remote command and returns its exit status.
+func NewExecCmd() *naja.Command { return newExecCmd(&execCommander{}) }
+
 func newExecCmd(cmder *execCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "exec <rental-id> [--] <command> [args...]",
+		Use:   "exec ID [--] COMMAND [ARGS...]",
 		Short: execShortDesc,
 		Long:  execLongDesc,
-		Example: `  hb rentals exec <rental-id> nvidia-smi
-  hb rentals exec --node 1 <rental-id> -- python train.py --epochs 3`,
+		Example: `  hb exec ID -- nvidia-smi
+  hb exec --node 1 ID -- python train.py --epochs 3`,
 		Args: naja.MinimumNArgs(2),
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)

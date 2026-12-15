@@ -22,10 +22,10 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
-const rentalsShortDesc = "Rent GPU machines, reach them over SSH, and terminate them"
+const rentalsShortDesc = "Rent GPU machines or list your active rentals"
 
-const rentalsLongDesc = `Rent GPU machines, reach them over SSH, and terminate them. Needs an API
-key (hb account key set). SSH commands use the ssh and scp on your PATH.`
+const rentalsLongDesc = `Rent GPU machines or list your active rentals. Needs an API key
+(hb account key set). Connect with hb ssh ID or end a rental with hb terminate ID.`
 
 // NewRentalsCmd creates the rentals command group.
 func NewRentalsCmd() *naja.Command {
@@ -35,19 +35,12 @@ func NewRentalsCmd() *naja.Command {
 		Short:   rentalsShortDesc,
 		Long:    rentalsLongDesc,
 		Example: `  hb rentals up --gpu h100 --wait
-  hb rentals ls
-  hb rentals exec <rental-id> -- nvidia-smi
-  hb rentals down <rental-id>`,
+  hb rentals ls`,
 		Args: naja.NoArgs,
 	}
 	cmd.AddCommand(
 		newLsCmd(&lsCommander{}),
 		newUpCmd(&upCommander{}),
-		newDownCmd(&downCommander{}),
-		newSSHCmd(&sshCommander{}),
-		newExecCmd(&execCommander{}),
-		newForwardCmd(&forwardCommander{}),
-		newCpCmd(&cpCommander{}),
 	)
 	return cmd
 }

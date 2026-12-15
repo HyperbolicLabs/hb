@@ -71,7 +71,7 @@ func (c *lsCommander) run(cmd *naja.Command) error {
 	if !c.session.styled {
 		return println(out, table)
 	}
-	return println(out, table+"\n\n"+ui.Paint("Connect with ", ui.Muted)+em("hb rentals ssh <id>")+ui.Paint(", or end one with ", ui.Muted)+em("hb rentals down <id>")+ui.Paint(".", ui.Muted))
+	return println(out, table+"\n\n"+ui.Paint("Connect with ", ui.Muted)+em("hb ssh ID")+ui.Paint(", or end one with ", ui.Muted)+em("hb terminate ID")+ui.Paint(".", ui.Muted))
 }
 
 func rentalsTable(rentals []hyperbolic.RentalWithStatus, styled bool) string {
