@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode"
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 )
@@ -25,15 +27,32 @@ func Active(ctx context.Context, client *hyperbolic.Client) ([]hyperbolic.Rental
 	return rentals, nil
 }
 
+// ValidateID accepts opaque rental IDs, but not blanks or control characters.
+func ValidateID(id string) error {
+	if id == "" || strings.ContainsFunc(id, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return errors.New("provide a rental ID from `hb status`")
+	}
+	return nil
+}
+
+// Lookup returns the SDK's raw-backed union for an active or ended rental.
+func Lookup(ctx context.Context, client *hyperbolic.Client, id string) (*hyperbolic.RentalLookup, error) {
+	lookup, err := client.Rentals.Get(ctx, hyperbolic.GetRentalParams{RentalID: id})
+	if hyperbolic.IsNotFound(err) {
+		return nil, fmt.Errorf("no rental %q; run `hb status` to see your active rentals: %w", id, err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("rental %q: %w", id, err)
+	}
+	return lookup, nil
+}
+
 // Get returns an active rental. An ended one is an error matching ErrEnded.
 func Get(ctx context.Context, client *hyperbolic.Client, id string) (hyperbolic.RentalWithStatus, error) {
 	var none hyperbolic.RentalWithStatus
-	lookup, err := client.Rentals.Get(ctx, hyperbolic.GetRentalParams{RentalID: id})
-	if hyperbolic.IsNotFound(err) {
-		return none, fmt.Errorf("no rental %s; run `hb rentals ls` to see yours", id)
-	}
+	lookup, err := Lookup(ctx, client, id)
 	if err != nil {
-		return none, fmt.Errorf("rental %s: %w", id, err)
+		return none, err
 	}
 	state, err := lookup.Discriminator()
 	if err != nil {
@@ -55,19 +74,29 @@ func Get(ctx context.Context, client *hyperbolic.Client, id string) (hyperbolic.
 
 // Term is the part of a rental's current term the CLI shows.
 type Term struct {
-	Type             string  `json:"termType"`
-	CostPerHourCents float64 `json:"costPerHour"`
+	Type             string
+	CostPerHourCents float64
+	HasHourlyRate    bool
 }
 
 // CurrentTerm reads the raw term JSON until hyperbolic-go#34 adds SpotTerm.
 func CurrentTerm(term hyperbolic.RentalTerm) (Term, error) {
-	var t Term
+	var fields struct {
+		Type             string   `json:"termType"`
+		CostPerHourCents *float64 `json:"costPerHour"`
+	}
 	data, err := json.Marshal(term)
 	if err != nil {
-		return t, err
+		return Term{}, err
 	}
-	err = json.Unmarshal(data, &t)
-	return t, err
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return Term{}, err
+	}
+	t := Term{Type: fields.Type}
+	if fields.CostPerHourCents != nil {
+		t.CostPerHourCents, t.HasHourlyRate = *fields.CostPerHourCents, true
+	}
+	return t, nil
 }
 
 // Endpoint returns where to reach node over SSH, counting nodes from 0.

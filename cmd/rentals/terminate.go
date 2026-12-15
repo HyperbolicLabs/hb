@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 	"github.com/naja-go/naja"
@@ -51,8 +50,8 @@ func newTerminateCmd(cmder *terminateCommander) *naja.Command {
 }
 
 func (c *terminateCommander) prepare(cmd *naja.Command) error {
-	if strings.TrimSpace(cmd.Flags().Args()[0]) == "" {
-		return errors.New("rental ID must not be empty")
+	if err := rental.ValidateID(cmd.Flags().Args()[0]); err != nil {
+		return err
 	}
 	if err := c.session.prepare(cmd); err != nil {
 		return err
@@ -96,7 +95,7 @@ func (c *terminateCommander) run(cmd *naja.Command, id string) error {
 	if c.json {
 		return printJSON(cmd.OutOrStdout(), result)
 	}
-	return println(cmd.OutOrStdout(), fmt.Sprintf("Termination requested for rental %s.", id))
+	return println(cmd.OutOrStdout(), fmt.Sprintf("Termination requested for rental %s. Check with hb status %s.", id, id))
 }
 
 // describe names what a rental is, so the question says what will be lost.
@@ -105,7 +104,7 @@ func describe(r hyperbolic.RentalWithStatus) string {
 	if label := r.Label.GetOrEmpty(); label != "" {
 		text += ", labelled " + label
 	}
-	if t, err := rental.CurrentTerm(r.CurrentTerm); err == nil && t.Type != "" {
+	if t, err := rental.CurrentTerm(r.CurrentTerm); err == nil && t.Type != "" && t.HasHourlyRate {
 		text += fmt.Sprintf(", %s/hr %s", dollars(t.CostPerHourCents), t.Type)
 	}
 	return text

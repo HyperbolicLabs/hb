@@ -122,3 +122,33 @@ func TestReady(t *testing.T) {
 		t.Error("a closed port was ready")
 	}
 }
+
+func TestReadyStopsReadingWhenCancelled(t *testing.T) {
+	l, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	if err := l.SetDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := hyperbolic.SSHEndpoint{Host: "127.0.0.1", Port: l.Addr().(*net.TCPAddr).Port, User: "ubuntu"}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan bool, 1)
+	go func() { done <- Ready(ctx, endpoint) }()
+	conn, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	cancel() // Keep the connection open without sending a banner.
+	select {
+	case ready := <-done:
+		if ready {
+			t.Fatal("a silent server reported ready")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancelling the context did not interrupt the banner read")
+	}
+}

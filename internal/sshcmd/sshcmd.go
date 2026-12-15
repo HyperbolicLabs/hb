@@ -137,14 +137,16 @@ func Ready(ctx context.Context, ep hyperbolic.SSHEndpoint) bool {
 	if ValidateEndpoint(ep) != nil {
 		return false
 	}
-	const timeout = 5 * time.Second
-	dialer := net.Dialer{Timeout: timeout}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(ep.Host, strconv.Itoa(ep.Port)))
 	if err != nil {
 		return false
 	}
 	defer func() { _ = conn.Close() }()
-	_ = conn.SetReadDeadline(time.Now().Add(timeout))
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Now()) })
+	defer stop()
 	// RFC 4253 lets a server send other lines before its version line.
 	lines := bufio.NewReader(conn)
 	for range 10 {

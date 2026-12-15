@@ -124,31 +124,31 @@ func TestRentAlias(t *testing.T) {
 	}
 }
 
-func TestLs(t *testing.T) {
+func TestStatusTable(t *testing.T) {
 	srv := newServer(t)
-	got := run(context.Background(), newLsCmd(&lsCommander{}))
+	got := run(context.Background(), NewStatusCmd())
 	if got.err != nil || !strings.Contains(got.stdout, "No active rentals") {
-		t.Fatalf("empty ls = %+v", got)
+		t.Fatalf("empty status = %+v", got)
 	}
 
 	id := rent(t, srv, hyperbolic.RentalStatusRunning)
-	got = run(context.Background(), newLsCmd(&lsCommander{}))
+	got = run(context.Background(), NewStatusCmd())
 	if got.err != nil {
 		t.Fatal(got.err)
 	}
 	for _, want := range []string{"ID", id, "notebook", "1x h100", "Running", "on-demand", "$2.75", "us-central-1", "ubuntu@203.0.113.10"} {
 		if !strings.Contains(got.stdout, want) {
-			t.Errorf("ls output does not contain %q:\n%s", want, got.stdout)
+			t.Errorf("status output does not contain %q:\n%s", want, got.stdout)
 		}
 	}
 
-	got = run(context.Background(), newLsCmd(&lsCommander{}), "--json")
+	got = run(context.Background(), NewStatusCmd(), "--json")
 	var listed []map[string]any
 	if err := json.Unmarshal([]byte(got.stdout), &listed); err != nil || len(listed) != 1 || listed[0]["rentalId"] != id {
-		t.Fatalf("ls --json = %s (%v)", got.stdout, err)
+		t.Fatalf("status --json = %s (%v)", got.stdout, err)
 	}
 	if _, ok := listed[0]["sshEndpoints"]; !ok {
-		t.Errorf("ls --json lost sshEndpoints: %s", got.stdout)
+		t.Errorf("status --json lost sshEndpoints: %s", got.stdout)
 	}
 }
 
@@ -160,7 +160,8 @@ func TestPreparationRejectsBadConfigWithoutRequests(t *testing.T) {
 		new  func() *naja.Command
 		args []string
 	}{
-		{"ls", func() *naja.Command { return newLsCmd(&lsCommander{}) }, nil},
+		{"status", NewStatusCmd, nil},
+		{"wait", NewWaitCmd, []string{"rnt_x"}},
 		{"up", func() *naja.Command { return newUpCmd(&upCommander{}) }, []string{"--gpu", "h100"}},
 		{"terminate", NewTerminateCmd, []string{"rnt_x", "--yes"}},
 		{"ssh", NewSSHCmd, []string{"rnt_x"}},
@@ -202,7 +203,7 @@ func TestPreparationRejectsBadConfigWithoutRequests(t *testing.T) {
 func TestRejectedKeyIsExplained(t *testing.T) {
 	newServer(t)
 	t.Setenv(config.EnvAPIKey, "sk_wrong")
-	got := run(context.Background(), newLsCmd(&lsCommander{}))
+	got := run(context.Background(), NewStatusCmd())
 	if got.err == nil || !strings.Contains(got.err.Error(), "run `hb account key`") {
 		t.Fatalf("error = %v", got.err)
 	}

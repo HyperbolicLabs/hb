@@ -42,6 +42,8 @@ Environment:
 		account.NewAccountCmd(),
 		gpus.NewGpusCmd(),
 		rentals.NewRentalsCmd(),
+		rentals.NewStatusCmd(),
+		rentals.NewWaitCmd(),
 		rentals.NewSSHCmd(),
 		rentals.NewExecCmd(),
 		rentals.NewCpCmd(),

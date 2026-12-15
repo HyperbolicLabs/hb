@@ -43,7 +43,7 @@ func TestGetAndActive(t *testing.T) {
 	if _, err := Get(ctx, client, id); !errors.Is(err, ErrEnded) {
 		t.Errorf("Get(ended) = %v, want ErrEnded", err)
 	}
-	if _, err := Get(ctx, client, "rnt_missing"); err == nil || !strings.Contains(err.Error(), "hb rentals ls") {
+	if _, err := Get(ctx, client, "rnt_missing"); !hyperbolic.IsNotFound(err) || !strings.Contains(err.Error(), "hb status") {
 		t.Errorf("Get(missing) = %v", err)
 	}
 	all, err = Active(ctx, client)
@@ -59,8 +59,28 @@ func TestCurrentTermReadsSpot(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := CurrentTerm(term)
-	if err != nil || got.Type != "spot" || got.CostPerHourCents != 1032 {
+	if err != nil || got.Type != "spot" || !got.HasHourlyRate || got.CostPerHourCents != 1032 {
 		t.Fatalf("CurrentTerm() = %+v, %v", got, err)
+	}
+}
+
+func TestCurrentTermDistinguishesMissingRateFromZero(t *testing.T) {
+	for _, tc := range []struct {
+		raw     string
+		hasRate bool
+	}{
+		{`{"termType":"on-demand"}`, false},
+		{`{"termType":"on-demand","costPerHour":null}`, false},
+		{`{"termType":"on-demand","costPerHour":0}`, true},
+	} {
+		var term hyperbolic.RentalTerm
+		if err := json.Unmarshal([]byte(tc.raw), &term); err != nil {
+			t.Fatal(err)
+		}
+		got, err := CurrentTerm(term)
+		if err != nil || got.Type != "on-demand" || got.HasHourlyRate != tc.hasRate {
+			t.Errorf("CurrentTerm(%s) = %+v, %v", tc.raw, got, err)
+		}
 	}
 }
 
