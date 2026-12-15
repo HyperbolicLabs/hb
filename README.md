@@ -43,7 +43,7 @@ API keys are not sent unencrypted over the network.
 
 ## Save an API key
 
-A key adds spot prices and spot capacity, for accounts that have spot rentals.
+A key adds spot pricing for accounts that can rent spot capacity.
 
 ```sh
 hb account key set       # verify and save a key at the hidden prompt
@@ -110,18 +110,30 @@ also return `rentalId` and `success`. If `add` reports an uncertain outcome, run
 `hb ssh-key list` against the same API and look for the reported fingerprint
 before trying again. A missing match does not prove the original request failed.
 
-## Watch for spot capacity
+## Watch GPU availability
 
 ```sh
-hb spot
-hb spot --gpu rtx --min-count 8 --interval 1m
-hb spot --once
+hb gpus h100 --spot                               # check spot capacity once
+hb gpus rtx --min-count 8 --watch                  # refresh the overview
+hb gpus h100 --spot --watch --notify --interval 1m # alert on new spot matches
 ```
 
-`hb spot` polls until you press Ctrl+C and sends a desktop notification when
-spot capacity matching your filters appears. On macOS the notification is
-posted by Script Editor, so allow its notifications in System Settings if none
-appear. Pass `--no-notify` to only print.
+`--spot` shows reported spot capacity, even without a key. The table marks
+capacity as `rentable` or `reported only`, showing whole-rental hourly prices
+only for rentable offers and the interruption notice when known.
+
+`--watch` polls until Ctrl+C (every 30 seconds by default, with a 10-second
+minimum). It prints without notifying unless you also pass `--notify`.
+Notifications track rentable on-demand matches by default, or reported spot
+capacity with `--spot`. They include matches found on the first poll, and
+notify again only when a match newly appears. On macOS, allow Script Editor
+notifications in System Settings; on Linux, notifications use `notify-send`.
+If notifications aren't available, `hb` rings the terminal bell and prints
+the match on stderr. Watching never rents anything.
+
+With `--json`, watching writes one compact JSON array per successful poll
+(including `[]` when there are no matches). Retry and notification fallback
+messages go to stderr.
 
 ## Rent a machine and use it
 
@@ -222,8 +234,8 @@ fields not yet exposed by the SDK's typed models, including spot pricing.
 
 Command constructors own metadata, flags and hook wiring. Stateful operations use
 an unexported `<name>Commander`: `PreRunE` resolves configuration and validates
-options, and `RunE` delegates to its `run` method. GPU listing and spot watching
-share query/rendering helpers; each command owns its execution state. Key
+options, and `RunE` delegates to its `run` method. GPU discovery and watches share query and
+rendering helpers; each command owns its execution state. Key
 subcommands live in separate files, and simple show/remove operations remain
 standalone functions. Tests can inject command-local state without mutating
 package globals.

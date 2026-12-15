@@ -166,7 +166,7 @@ func (c *upCommander) run(cmd *naja.Command) error {
 		c.session.say(errw, ui.Warn, fmt.Sprintf("The request failed partway, but rental %s was created.", em(found.RentalID)))
 		id, created = found.RentalID, nil
 	} else if c.spot && hyperbolic.HasCode(err, "SPOT_RENTAL_UNAVAILABLE") {
-		return fmt.Errorf("spot rental refused; run `hb spot --gpu %s` to check capacity: %w", c.gpu, err)
+		return fmt.Errorf("spot rental refused; run `hb gpus %s --spot` to check capacity: %w", c.gpu, err)
 	} else if err != nil {
 		return fmt.Errorf("could not rent: %w", err)
 	}

@@ -29,18 +29,6 @@ func countCell(available *int, o rentaloptions.RentalOption) ui.Cell {
 	return ui.Cell{Text: fmt.Sprintf("%d GPUs", *available), Tone: tone}
 }
 
-func spotCell(o rentaloptions.RentalOption) ui.Cell {
-	switch {
-	case o.SupportsSpot:
-		return countCell(o.SpotAvailable, o)
-	case o.SpotAvailable != nil:
-		// The API reports spot capacity to callers who cannot rent it; show it, but not as available to them.
-		return ui.Cell{Text: fmt.Sprintf("%d GPUs", *o.SpotAvailable), Tone: ui.Muted}
-	default:
-		return ui.NotApplicable
-	}
-}
-
 // spotPriceCell shows the hourly spot price divided by per, for options the caller can rent on spot.
 func spotPriceCell(o rentaloptions.RentalOption, per int) ui.Cell {
 	if !o.SupportsSpot || o.SpotCostPerHourCents == nil {
@@ -185,21 +173,23 @@ func exactGpusTable(options []rentaloptions.RentalOption, styled bool) string {
 
 func spotTable(options []rentaloptions.RentalOption, styled bool) string {
 	columns := []ui.Column{
-		{Header: "GPU"}, {Header: "COUNT", Right: true}, {Header: "REGION"}, {Header: "MACHINE"},
-		{Header: "SPOT $/HR", Right: true}, {Header: "$/GPU/HR", Right: true},
-		{Header: "SPOT"}, {Header: "NOTICE", Right: true},
+		{Header: "GPU"}, {Header: "COUNT", Right: true}, {Header: "TYPE"}, {Header: "REGION"},
+		{Header: "SPOT/HR", Right: true}, {Header: "CAPACITY"}, {Header: "ACCESS"}, {Header: "NOTICE", Right: true},
 	}
 	rows := make([][]ui.Cell, len(options))
 	for i, o := range options {
+		capacity := countCell(o.SpotAvailable, o)
+		price, access := ui.NotApplicable, ui.Cell{Text: "reported only", Tone: ui.Muted}
+		if rentableOnSpot(o) {
+			price = spotPriceCell(o, 1)
+			access = ui.Cell{Text: "rentable", Tone: ui.Good}
+		} else {
+			capacity.Tone = ui.Muted
+		}
 		rows[i] = []ui.Cell{
-			{Text: o.GPUType, Tone: ui.Strong},
-			{Text: strconv.Itoa(o.GPUCount)},
-			{Text: o.Region},
-			{Text: o.MachineType},
-			spotPriceCell(o, 1),
-			spotPriceCell(o, o.GPUCount),
-			spotCell(o),
-			noticeCell(o),
+			{Text: o.GPUType, Tone: ui.Strong}, {Text: strconv.Itoa(o.GPUCount)},
+			{Text: displayMachineType(o.MachineType)}, {Text: o.Region},
+			price, capacity, access, noticeCell(o),
 		}
 	}
 	return ui.Table(columns, rows, styled)

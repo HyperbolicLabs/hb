@@ -1,5 +1,4 @@
-// Package gpus holds the commands that read rental options from the API:
-// hb gpus, which lists them, and hb spot, which watches for spot capacity.
+// Package gpus implements GPU discovery and availability watches.
 package gpus
 
 import (
@@ -29,7 +28,6 @@ const (
 // polling slow. Tests can override this on their own query, not globally.
 const minInterval = 10 * time.Second
 
-// query is the flags and state hb gpus and hb spot share.
 type query struct {
 	filter   rentaloptions.Filter
 	gpu      string
