@@ -41,7 +41,6 @@ Environment:
 	root.AddCommand(
 		account.NewAccountCmd(),
 		gpus.NewGpusCmd(),
-		gpus.NewSpotCmd(),
 		rentals.NewRentalsCmd(),
 		rentals.NewSSHCmd(),
 		rentals.NewExecCmd(),

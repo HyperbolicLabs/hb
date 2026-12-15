@@ -153,6 +153,19 @@ func TestHasSpotCapacity(t *testing.T) {
 	}
 }
 
+func TestFilterMatchesSpotCapacityRegardlessOfEligibility(t *testing.T) {
+	publicCount, soldOutCount := 8, 7
+	options := []RentalOption{
+		{GPUType: "h100", GPUCount: 8, SpotAvailable: &publicCount},
+		{GPUType: "h200", GPUCount: 8, SupportsSpot: true, SpotAvailable: &soldOutCount},
+		{GPUType: "rtx", GPUCount: 8, SupportsSpot: true},
+	}
+	got := (Filter{SpotOnly: true}).Apply(options)
+	if len(got) != 2 || got[0].GPUType != "h100" || got[1].GPUType != "rtx" {
+		t.Errorf("Apply() = %+v, want public h100 and eligible rtx, not sold-out h200", got)
+	}
+}
+
 func TestFilterApply(t *testing.T) {
 	options := []RentalOption{
 		{GPUType: "rtx-6000-pro", GPUCount: 8, Region: "us-east-4", MachineType: "virtual-machine", SupportsSpot: true},

@@ -134,7 +134,7 @@ type Filter struct {
 	Count       int
 	MinCount    int
 	MachineType string // exact API machine type
-	SpotOnly    bool   // only options the caller can rent on spot
+	SpotOnly    bool   // only options with spot capacity, regardless of eligibility
 }
 
 // Apply returns the matching options, sorted by GPU type, GPU count and region.
@@ -148,7 +148,7 @@ func (f Filter) Apply(options []RentalOption) []RentalOption {
 			f.Count != 0 && o.GPUCount != f.Count,
 			o.GPUCount < f.MinCount,
 			f.MachineType != "" && o.MachineType != f.MachineType,
-			f.SpotOnly && !o.SupportsSpot:
+			f.SpotOnly && !o.HasSpotCapacity():
 			continue
 		}
 		matched = append(matched, o)

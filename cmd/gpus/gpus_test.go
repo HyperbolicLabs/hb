@@ -136,7 +136,7 @@ func TestGpus(t *testing.T) {
 		{name: "per-GPU price when spot is offered", response: []api.RentalOption{spot}, key: "secret", want: "$1.29"},
 		{name: "filters", response: []api.RentalOption{h100Single, rtxEight}, args: []string{"--gpu", "rtx", "--json"}, want: `"gpuType": "rtx-6000-pro"`},
 		{name: "nothing matches", response: []api.RentalOption{h100Single}, args: []string{"--gpu", "nope"}, want: "No matching GPU configurations"},
-		{name: "empty spot list without a key", response: []api.RentalOption{h100Single}, args: []string{"--spot"}, want: "No spot options."},
+		{name: "empty spot list without a key", response: []api.RentalOption{h100Single}, args: []string{"--spot"}, want: "No matching spot capacity"},
 		{name: "API failure", response: http.StatusInternalServerError, wantErr: ": 500"},
 		{name: "interval below the minimum", response: []api.RentalOption{}, args: []string{"--interval", "1s"}, wantErr: "--interval must be at least"},
 		{name: "bad API URL", response: []api.RentalOption{}, args: []string{"--api-url", "nope"}, wantErr: "not a valid API URL"},
@@ -180,6 +180,8 @@ func TestGpusRejectsConflictingOrInvalidFilters(t *testing.T) {
 		{[]string{"--min-count=-1"}, "--min-count must be 0 or more"},
 		{[]string{"--type=virtual-machine"}, "--type must be vm or bare-metal"},
 		{[]string{"--type="}, "--type must be vm or bare-metal"},
+		{[]string{"--notify"}, "--notify requires --watch"},
+		{[]string{"--spot", "--notify"}, "--notify requires --watch"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			srv := newFakeAPI(t, []api.RentalOption{h100Single})
@@ -261,8 +263,8 @@ func TestGpusSummarizesLargestRentalsByLocation(t *testing.T) {
 			"h200 us-east-1 virtual-machine 256 GPUs (32 nodes) $3.00 64 GPUs (8 nodes) $1.50",
 			"h200 us-east-2 virtual-machine 16 GPUs $3.00 128 GPUs $1.00",
 		}},
-		{"filter before summarizing", []string{"--region", "us-east-1", "--min-count", "64", "--spot"}, []string{
-			"h200 us-east-1 virtual-machine 64 GPUs (8 nodes) $3.00 64 GPUs (8 nodes) $1.50",
+		{"filter before summarizing", []string{"--region", "US-EAST-1", "--min-count", "64"}, []string{
+			"h200 us-east-1 virtual-machine 256 GPUs (32 nodes) $3.00 64 GPUs (8 nodes) $1.50",
 		}},
 	}
 	for _, tt := range tests {
