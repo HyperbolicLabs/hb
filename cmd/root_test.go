@@ -17,6 +17,8 @@ func TestRootCommand(t *testing.T) {
 		{"banner", nil, []string{"Hyperbolic CLI", "Run hb --help"}},
 		{"help", []string{"--help"}, []string{"The Hyperbolic CLI", "account", "gpus", "rentals", "ssh-key", "version", "volume"}},
 		{"remote actions", []string{"--help"}, []string{"ssh", "exec", "forward", "cp", "terminate"}},
+		{"status", []string{"status", "--help"}, []string{"hb status [ID]", "--json"}},
+		{"wait", []string{"wait", "--help"}, []string{"hb wait ID", "--timeout", "--json"}},
 		{"terminate", []string{"terminate", "--help"}, []string{"hb terminate ID", "--yes", "--json"}},
 		{"account help", []string{"account"}, []string{"hb account [command]", "On this computer:", "On Hyperbolic:", "whoami", "balance", "api-keys"}},
 		{"key help", []string{"account", "key", "--help"}, []string{"hb account key set", "hb account key remove"}},

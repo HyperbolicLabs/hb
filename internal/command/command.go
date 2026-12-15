@@ -18,10 +18,8 @@ import (
 
 // API holds the shared flags and resolved client for one command execution.
 type API struct {
-	baseURL    string
-	jsonFlag   bool
-	outputFlag string
-	json       bool
+	Output
+	baseURL string
 
 	URL    string
 	Client *hyperbolic.Client
@@ -30,14 +28,26 @@ type API struct {
 // AddFlags registers --api-url and --json, with --output for compatibility.
 func (a *API) AddFlags(cmd *naja.Command) {
 	config.AddAPIURLFlag(cmd, &a.baseURL)
+	a.Output.AddFlags(cmd)
+}
+
+// Output controls the format of a data command's result.
+type Output struct {
+	jsonFlag   bool
+	outputFlag string
+	json       bool
+}
+
+// AddFlags registers --json and the hidden --output spelling.
+func (a *Output) AddFlags(cmd *naja.Command) {
 	cmd.Flags().NewVar(&a.jsonFlag, "json", false, "print the result as JSON")
 	cmd.Flags().NewVar(&a.outputFlag, "output", "text", "output format (text or json)").Hidden = true
 }
 
 // Prepare validates output and the endpoint before loading credentials.
 func (a *API) Prepare(cmd *naja.Command) error {
-	a.URL, a.Client, a.json = "", nil, false
-	if err := a.prepareOutput(cmd); err != nil {
+	a.URL, a.Client = "", nil
+	if err := a.Output.Prepare(cmd); err != nil {
 		return err
 	}
 	baseURL, err := config.ResolveAPIURL(cmd, a.baseURL)
@@ -62,7 +72,9 @@ func (a *API) Prepare(cmd *naja.Command) error {
 	return nil
 }
 
-func (a *API) prepareOutput(cmd *naja.Command) error {
+// Prepare resolves the output requested for this invocation.
+func (a *Output) Prepare(cmd *naja.Command) error {
+	a.json = false
 	jsonFlag, outputFlag := cmd.Flags().Lookup("json"), cmd.Flags().Lookup("output")
 	jsonSet, outputSet := jsonFlag.Changed, outputFlag.Changed
 	json, output := a.jsonFlag, a.outputFlag
@@ -81,7 +93,7 @@ func (a *API) prepareOutput(cmd *naja.Command) error {
 }
 
 // JSON reports whether the user selected machine-readable output.
-func (a *API) JSON() bool { return a.json }
+func (a *Output) JSON() bool { return a.json }
 
 // WriteJSON writes one JSON value on stdout.
 func WriteJSON(cmd *naja.Command, result any) error {

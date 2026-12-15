@@ -141,7 +141,9 @@ messages go to stderr.
 
 ```sh
 id=$(hb rent up --gpu h100 --wait)   # rent, then wait until it accepts SSH
-hb rent ls                            # your active rentals
+hb status                             # your active rentals
+hb status "$id"                       # inspect one active or ended rental
+hb wait "$id" --timeout 5m            # wait again without buying another machine
 hb exec "$id" -- nvidia-smi           # run a command; hb exits with its status
 hb ssh "$id"                          # open a shell
 hb forward "$id" 8000                 # reach port 8000 on it at localhost:8000
@@ -152,9 +154,16 @@ hb rent up --gpu h100 --spot          # rent at the spot price instead
 ```
 
 `up` never resubmits a create request. If it can't tell whether the rental
-was created, check `hb rent ls` for its label before running `up` again. A
+was created, check `hb status` for its label before running `up` again. A
 rental keeps billing after you disconnect. `hb terminate ID` deletes its local
 disk. It requires `--yes` without an interactive terminal or with `--json`.
+
+`hb status` includes pending machines, hourly rates when available and
+scheduled spot interruptions. `hb status ID` shows node and connection details
+or reports that the rental has ended. `hb wait ID` waits for every node to
+answer with an SSH banner, then prints the ID. It does not validate a private
+key. Timing out or pressing Ctrl+C stops the wait, not the rental. Use `--json`
+for the active list, the single-rental lookup or the SSH-ready rental.
 
 The SSH commands use the `ssh` and `scp` on your PATH. Pass `-i` for a local
 private key and `--node` for a node of a multi-node rental (starting at zero).

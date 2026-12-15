@@ -33,11 +33,6 @@ rental bills until hb terminate ID, even if waiting stops.`
 // TODO: use hyperbolic.TermTypeSpot once hyperbolic-go#34 is released.
 const termTypeSpot hyperbolic.TermType = "spot"
 
-const (
-	defaultWaitTimeout  = 15 * time.Minute
-	defaultPollInterval = 5 * time.Second
-)
-
 type upCommander struct {
 	session    session
 	gpu        string
@@ -161,7 +156,7 @@ func (c *upCommander) run(cmd *naja.Command) error {
 	if hyperbolic.IsOutcomeUnknown(err) {
 		found, ok := c.recoverByLabel(ctx, started)
 		if !ok {
-			return fmt.Errorf("could not tell whether the rental was created: %w; run `hb rentals ls` and look for label %s before trying again", err, c.label)
+			return fmt.Errorf("could not tell whether the rental was created: %w; run `hb status` and look for label %s before trying again", err, c.label)
 		}
 		c.session.say(errw, ui.Warn, fmt.Sprintf("The request failed partway, but rental %s was created.", em(found.RentalID)))
 		id, created = found.RentalID, nil
@@ -172,7 +167,7 @@ func (c *upCommander) run(cmd *naja.Command) error {
 	}
 
 	if !c.wait {
-		c.session.say(errw, ui.Good, fmt.Sprintf("Rental %s is starting. Check it with %s.", em(id), em("hb rentals ls")))
+		c.session.say(errw, ui.Good, fmt.Sprintf("Rental %s is starting. Check it with %s.", em(id), em("hb status "+id)))
 		if c.json && created != nil {
 			return printJSON(out, created)
 		}
@@ -336,50 +331,8 @@ func (c *upCommander) recoverByLabel(ctx context.Context, started time.Time) (hy
 }
 
 func (c *upCommander) waitReady(parent context.Context, errw io.Writer, id string) (hyperbolic.RentalWithStatus, error) {
-	ctx, cancel := context.WithTimeout(parent, c.timeout)
-	defer cancel()
-	stillRunning := fmt.Sprintf("it is still running and billing; check it with `hb rentals ls`, or terminate it with `hb terminate %s`", id)
-
-	var last hyperbolic.RentalStatus
-	for {
-		r, err := rental.Get(ctx, c.session.client, id)
-		switch {
-		case errors.Is(err, rental.ErrEnded):
-			return r, fmt.Errorf("rental %s ended before it accepted SSH", id)
-		case err != nil && ctx.Err() == nil:
-			c.session.say(errw, ui.Warn, fmt.Sprintf("%v; retrying in %s", err, c.pollInterval))
-		case err == nil:
-			if r.Status != last {
-				c.session.say(errw, ui.Muted, fmt.Sprintf("%s is %s.", id, r.Status))
-				last = r.Status
-			}
-			switch r.Status {
-			case hyperbolic.RentalStatusFailed, hyperbolic.RentalStatusTerminating, hyperbolic.RentalStatusTerminated:
-				return r, fmt.Errorf("rental %s is %s, so it will not accept SSH", id, r.Status)
-			case hyperbolic.RentalStatusRunning:
-				if len(r.SSHEndpoints) > 0 && c.allReady(ctx, r.SSHEndpoints) {
-					return r, nil
-				}
-			}
-		}
-		select {
-		case <-ctx.Done():
-			if parent.Err() != nil {
-				return r, fmt.Errorf("stopped waiting for rental %s; %s", id, stillRunning)
-			}
-			return r, fmt.Errorf("rental %s did not accept SSH within %s; %s", id, c.timeout, stillRunning)
-		case <-time.After(c.pollInterval):
-		}
-	}
-}
-
-func (c *upCommander) allReady(ctx context.Context, endpoints []hyperbolic.SSHEndpoint) bool {
-	for _, ep := range endpoints {
-		if !c.ready(ctx, ep) {
-			return false
-		}
-	}
-	return true
+	wait := sshWait{timeout: c.timeout, pollInterval: c.pollInterval, ready: c.ready}
+	return wait.waitReady(parent, &c.session, errw, id)
 }
 
 func readPublicKey(path string) (string, error) {
