@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 
-	"charm.land/lipgloss/v2"
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 	"github.com/naja-go/naja"
 
@@ -55,7 +54,7 @@ func (s *Session) Call(ctx context.Context, title string, fn func(context.Contex
 	wrapped := func(ctx context.Context) error {
 		err := fn(ctx)
 		if hyperbolic.IsUnauthorized(err) {
-			return fmt.Errorf("API rejected the API key (HTTP %d); run `hb account key` to see which key is in use: %w", hyperbolic.StatusCode(err), err)
+			return rejectedKeyError(err)
 		}
 		return err
 	}
@@ -63,6 +62,10 @@ func (s *Session) Call(ctx context.Context, title string, fn func(context.Contex
 		return ui.Spin(ctx, title, wrapped)
 	}
 	return wrapped(ctx)
+}
+
+func rejectedKeyError(err error) error {
+	return fmt.Errorf("API rejected the API key (HTTP %d); run `hb account key` to see which key is in use: %w", hyperbolic.StatusCode(err), err)
 }
 
 // Get looks up a rental by ID.
@@ -85,5 +88,5 @@ func (s *Session) Say(w io.Writer, tone ui.Tone, text string) {
 		}
 		text = ui.Paint(marks[tone], tone) + " " + text
 	}
-	_, _ = lipgloss.Fprintln(w, text)
+	_ = PrintLine(w, text)
 }

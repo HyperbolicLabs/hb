@@ -1,4 +1,4 @@
-package rentals
+package rent
 
 import (
 	"cmp"
@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"slices"
 	"strconv"
@@ -53,7 +52,6 @@ type rentCommander struct {
 	sshKeyID int
 	spot     bool
 	wait     bool
-	timeout  time.Duration
 	output   command.Output
 	yes      bool
 
@@ -64,21 +62,14 @@ type rentCommander struct {
 	publicKey      sshkey.Public
 	confirmYes     bool
 
-	// Fields so tests can poll quickly and fake the SSH probe.
-	pollInterval time.Duration
-	ready        func(context.Context, hyperbolic.SSHEndpoint) bool
+	probe rentalcmd.SSHWait
 }
 
 // NewRentCmd creates the command that purchases a GPU rental.
 func NewRentCmd() *naja.Command { return newRentCmd(&rentCommander{}) }
 
 func newRentCmd(cmder *rentCommander) *naja.Command {
-	if cmder.pollInterval == 0 {
-		cmder.pollInterval = defaultPollInterval
-	}
-	if cmder.ready == nil {
-		cmder.ready = sshcmd.Ready
-	}
+	cmder.probe.SetDefaults()
 	cmd := &naja.Command{
 		Use:   "rent MODEL",
 		Short: rentShortDesc,
@@ -104,7 +95,7 @@ func newRentCmd(cmder *rentCommander) *naja.Command {
 	flags.NewVar(&cmder.sshKeyID, "ssh-key-id", 0, "saved SSH key ID to authorize, from hb ssh-key list")
 	flags.NewVar(&cmder.spot, "spot", false, "rent at the spot price")
 	flags.NewVar(&cmder.wait, "wait", false, "wait until the rental accepts SSH")
-	flags.NewVar(&cmder.timeout, "timeout", defaultWaitTimeout, "how long --wait waits")
+	flags.NewVar(&cmder.probe.Timeout, "timeout", rentalcmd.DefaultWaitTimeout, "how long --wait waits")
 	cmder.output.AddFlags(cmd)
 	command.AddYesFlag(cmd, &cmder.yes)
 	cmd.SetFlagErrorFunc(func(_ *naja.Command, err error) error {
@@ -131,7 +122,7 @@ func (c *rentCommander) prepare(cmd *naja.Command, args []string) error {
 	if c.count < 1 {
 		return errors.New("--count must be 1 or more")
 	}
-	if c.timeout <= 0 {
+	if c.probe.Timeout <= 0 {
 		return errors.New("--timeout must be more than 0")
 	}
 	if err := c.output.Prepare(cmd); err != nil {
@@ -213,7 +204,7 @@ func (c *rentCommander) run(cmd *naja.Command) error {
 		if id == "" {
 			return fmt.Errorf("could not tell whether the rental was created: %w; before trying again, run `hb status` with the same API settings and look for label %q in region %q (a missing or ambiguous match does not prove the outcome)", err, c.rentalLabel, option.Region)
 		}
-		c.session.Say(errw, ui.Warn, fmt.Sprintf("The request failed partway, but rental %s was created.", em(id)))
+		c.session.Say(errw, ui.Warn, fmt.Sprintf("The request failed partway, but rental %s was created.", rentalcmd.Emphasize(id)))
 	} else if c.spot && hyperbolic.HasCode(err, "SPOT_RENTAL_UNAVAILABLE") {
 		return fmt.Errorf("spot rental refused; run `%s` to check capacity: %w", c.compareCommand(c.count), err)
 	} else if err != nil {
@@ -222,32 +213,32 @@ func (c *rentCommander) run(cmd *naja.Command) error {
 
 	if !c.wait {
 		c.session.Say(errw, ui.Good, fmt.Sprintf("Rental %s is starting. Check: %s    Wait for SSH: %s    End: %s",
-			em(id), em("hb status "+id), em("hb wait "+id), em("hb terminate "+id)))
+			rentalcmd.Emphasize(id), rentalcmd.Emphasize("hb status "+id), rentalcmd.Emphasize("hb wait "+id), rentalcmd.Emphasize("hb terminate "+id)))
 		if c.output.JSON() && created != nil {
-			return printJSON(out, created)
+			return command.WriteJSON(cmd, created)
 		}
 		if c.output.JSON() {
-			return printJSON(out, map[string]string{"rentalId": id})
+			return command.WriteJSON(cmd, map[string]string{"rentalId": id})
 		}
-		return println(out, id)
+		return rentalcmd.PrintLine(out, id)
 	}
 
 	c.session.Say(errw, ui.Good, fmt.Sprintf("Rental %s is starting. Waiting for SSH… Check: %s    End: %s",
-		em(id), em("hb status "+id), em("hb terminate "+id)))
-	r, err := c.waitReady(ctx, errw, id)
+		rentalcmd.Emphasize(id), rentalcmd.Emphasize("hb status "+id), rentalcmd.Emphasize("hb terminate "+id)))
+	r, err := c.probe.Wait(ctx, &c.session, errw, id)
 	if err != nil {
 		return err
 	}
-	c.session.Say(errw, ui.Good, fmt.Sprintf("Rental %s accepts SSH. Connect: %s    End: %s", em(id), em("hb ssh "+id), em("hb terminate "+id)))
+	c.session.Say(errw, ui.Good, fmt.Sprintf("Rental %s accepts SSH. Connect: %s    End: %s", rentalcmd.Emphasize(id), rentalcmd.Emphasize("hb ssh "+id), rentalcmd.Emphasize("hb terminate "+id)))
 	if c.output.JSON() {
-		return printJSON(out, r)
+		return command.WriteJSON(cmd, r)
 	}
-	return println(out, id)
+	return rentalcmd.PrintLine(out, id)
 }
 
 func (c *rentCommander) confirmPurchase(cmd *naja.Command, option rentaloptions.RentalOption, keyDetail string) error {
 	detail := fmt.Sprintf("%q · %d × %s · %s · %s · %s · %s/hr total (current rate)\n%s",
-		c.rentalLabel, c.count, option.GPUType, c.machineName(), option.Region, c.term(), dollars(c.price(option)), keyDetail)
+		c.rentalLabel, c.count, option.GPUType, c.machineName(), option.Region, c.term(), rentalcmd.Dollars(c.price(option)), keyDetail)
 	if c.spot {
 		notice := "with no fixed notice"
 		if n := option.SpotNoticeSeconds; n != nil {
@@ -394,7 +385,7 @@ func (c *rentCommander) recoverByLabel(ctx context.Context, started time.Time, o
 			select {
 			case <-ctx.Done():
 				return ""
-			case <-time.After(c.pollInterval):
+			case <-time.After(c.probe.PollInterval):
 			}
 		}
 		rentals, err := rental.Active(ctx, c.session.Client)
@@ -422,9 +413,4 @@ func (c *rentCommander) recoverByLabel(ctx context.Context, started time.Time, o
 		}
 	}
 	return ""
-}
-
-func (c *rentCommander) waitReady(parent context.Context, errw io.Writer, id string) (hyperbolic.RentalWithStatus, error) {
-	wait := sshWait{timeout: c.timeout, pollInterval: c.pollInterval, ready: c.ready}
-	return wait.waitReady(parent, &c.session, errw, id)
 }

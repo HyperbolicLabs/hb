@@ -1,4 +1,4 @@
-package rentals
+package status
 
 import (
 	"context"
@@ -88,13 +88,13 @@ func (c *statusCommander) list(cmd *naja.Command) error {
 		return command.WriteJSON(cmd, active)
 	}
 	if len(active) == 0 {
-		c.session.Say(cmd.ErrOrStderr(), ui.Muted, "Browse GPUs with "+em("hb gpus")+".")
-		return println(out, "No active rentals.")
+		c.session.Say(cmd.ErrOrStderr(), ui.Muted, "Browse GPUs with "+rentalcmd.Emphasize("hb gpus")+".")
+		return rentalcmd.PrintLine(out, "No active rentals.")
 	}
 	if c.session.Styled {
-		c.session.Say(cmd.ErrOrStderr(), ui.Muted, "Inspect a rental with "+em("hb status ID")+".")
+		c.session.Say(cmd.ErrOrStderr(), ui.Muted, "Inspect a rental with "+rentalcmd.Emphasize("hb status ID")+".")
 	}
-	return println(out, rentalsTable(active, c.session.Styled))
+	return rentalcmd.PrintLine(out, rentalsTable(active, c.session.Styled))
 }
 
 func (c *statusCommander) inspect(cmd *naja.Command, id string) error {
@@ -131,7 +131,7 @@ func (c *statusCommander) inspect(cmd *naja.Command, id string) error {
 	default:
 		return fmt.Errorf("rental %q: API sent a lookup state this CLI does not understand: %q", id, state)
 	}
-	if err := println(out, text); err != nil {
+	if err := rentalcmd.PrintLine(out, text); err != nil {
 		return err
 	}
 	c.session.Say(cmd.ErrOrStderr(), ui.Muted, next)
@@ -217,7 +217,7 @@ func rentalTermCells(term hyperbolic.RentalTerm) (name, price ui.Cell) {
 			name = ui.Cell{Text: t.Type}
 		}
 		if t.HasHourlyRate {
-			price = ui.Cell{Text: dollars(t.CostPerHourCents)}
+			price = ui.Cell{Text: rentalcmd.Dollars(t.CostPerHourCents)}
 		}
 	}
 	return name, price

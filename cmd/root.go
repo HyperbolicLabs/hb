@@ -12,11 +12,14 @@ import (
 	"github.com/HyperbolicLabs/hb/cmd/exec"
 	"github.com/HyperbolicLabs/hb/cmd/forward"
 	"github.com/HyperbolicLabs/hb/cmd/gpus"
-	"github.com/HyperbolicLabs/hb/cmd/rentals"
+	"github.com/HyperbolicLabs/hb/cmd/rent"
 	"github.com/HyperbolicLabs/hb/cmd/ssh"
 	"github.com/HyperbolicLabs/hb/cmd/sshkey"
+	"github.com/HyperbolicLabs/hb/cmd/status"
+	"github.com/HyperbolicLabs/hb/cmd/terminate"
 	"github.com/HyperbolicLabs/hb/cmd/version"
 	"github.com/HyperbolicLabs/hb/cmd/volume"
+	"github.com/HyperbolicLabs/hb/cmd/wait"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 	"github.com/HyperbolicLabs/hb/pkg/utils"
 )
@@ -63,8 +66,8 @@ func NewRootCmd() *naja.Command {
 		}
 	}
 	group("Rentals",
-		gpus.NewGpusCmd(), rentals.NewRentCmd(), rentals.NewStatusCmd(),
-		rentals.NewWaitCmd(), rentals.NewTerminateCmd())
+		gpus.NewGpusCmd(), rent.NewRentCmd(), status.NewStatusCmd(),
+		wait.NewWaitCmd(), terminate.NewTerminateCmd())
 	group("Work on a rental",
 		ssh.NewSSHCmd(), exec.NewExecCmd(), cp.NewCpCmd(), forward.NewForwardCmd())
 	group("Access and resources",
