@@ -35,7 +35,8 @@ func newForwardCmd(cmder *forwardCommander) *naja.Command {
 		Long:  forwardLongDesc,
 		Example: `  hb forward ID 8000
   hb forward ID 9000:8888`,
-		Args: naja.ExactArgs(2),
+		Args:              naja.ExactArgs(2),
+		ValidArgsFunction: rentalcmd.CompleteID,
 		PreRunE: func(cmd *naja.Command, args []string) error {
 			return cmder.prepare(cmd, args[1])
 		},

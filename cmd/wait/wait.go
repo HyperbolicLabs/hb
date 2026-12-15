@@ -34,7 +34,8 @@ func newWaitCmd(cmder *waitCommander) *naja.Command {
 		Long:  waitLongDesc,
 		Example: `  hb wait r_7kd2
   hb wait r_7kd2 --timeout 5m`,
-		Args: naja.ExactArgs(1),
+		Args:              naja.ExactArgs(1),
+		ValidArgsFunction: rentalcmd.CompleteID,
 		PreRunE: func(cmd *naja.Command, args []string) error {
 			return cmder.prepare(cmd, args[0])
 		},

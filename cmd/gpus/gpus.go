@@ -57,7 +57,8 @@ func newGpusCmd(cmder *gpusCommander) *naja.Command {
   hb gpus h100 --count 2 --type vm
   hb gpus --json
   hb gpus h100 --spot --watch --notify --interval 1m`,
-		Args: naja.MaximumNArgs(1),
+		Args:              naja.MaximumNArgs(1),
+		ValidArgsFunction: naja.NoFileCompletions,
 		PreRunE: func(cmd *naja.Command, args []string) error {
 			return cmder.prepare(cmd, args)
 		},
@@ -66,6 +67,7 @@ func newGpusCmd(cmder *gpusCommander) *naja.Command {
 		},
 	}
 	cmder.query.addFlags(cmd)
+	_ = cmd.RegisterFlagCompletionFunc("type", naja.FixedCompletions([]string{"vm", "bare-metal"}, naja.ShellCompDirectiveNoFileComp))
 	cmd.Flags().NewVar(&cmder.query.filter.SpotOnly, "spot", false, "show spot capacity instead of the overview")
 	cmd.Flags().NewVar(&cmder.watch, "watch", false, "keep polling and reprint on each poll")
 	cmd.Flags().NewVar(&cmder.notify, "notify", false, "alert when new matches appear (requires --watch)")

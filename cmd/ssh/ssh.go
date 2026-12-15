@@ -25,7 +25,8 @@ func newSSHCmd(cmder *sshCommander) *naja.Command {
 		Long:  sshLongDesc,
 		Example: `  hb ssh ID
   hb ssh --node 1 -i ~/.ssh/id_ed25519 ID`,
-		Args: naja.ExactArgs(1),
+		Args:              naja.ExactArgs(1),
+		ValidArgsFunction: rentalcmd.CompleteID,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
 		},

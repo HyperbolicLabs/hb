@@ -39,7 +39,8 @@ func newStatusCmd(cmder *statusCommander) *naja.Command {
 		Long:  statusLongDesc,
 		Example: `  hb status
   hb status r_7kd2 --json`,
-		Args: naja.MaximumNArgs(1),
+		Args:              naja.MaximumNArgs(1),
+		ValidArgsFunction: rentalcmd.CompleteID,
 		PreRunE: func(cmd *naja.Command, args []string) error {
 			return cmder.prepare(cmd, args)
 		},

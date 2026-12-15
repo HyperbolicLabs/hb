@@ -28,7 +28,8 @@ func newExecCmd(cmder *execCommander) *naja.Command {
 		Long:  execLongDesc,
 		Example: `  hb exec ID -- nvidia-smi
   hb exec --node 1 ID -- python train.py --epochs 3`,
-		Args: naja.MinimumNArgs(2),
+		Args:              naja.MinimumNArgs(2),
+		ValidArgsFunction: rentalcmd.CompleteID,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
 		},

@@ -77,7 +77,8 @@ func newRentCmd(cmder *rentCommander) *naja.Command {
 		Example: `  hb rent h100 --wait
   hb rent h100 --count 8 --region us-central-1 --label training --ssh-key-id 42
   id=$(hb rent h100 --ssh-key ~/.ssh/id_ed25519.pub --yes)`,
-		SilenceUsage: true,
+		SilenceUsage:      true,
+		ValidArgsFunction: naja.NoFileCompletions,
 		PreRunE: func(cmd *naja.Command, args []string) error {
 			return cmder.prepare(cmd, args)
 		},
@@ -96,6 +97,7 @@ func newRentCmd(cmder *rentCommander) *naja.Command {
 	flags.NewVar(&cmder.spot, "spot", false, "rent at the spot price")
 	flags.NewVar(&cmder.wait, "wait", false, "wait until the rental accepts SSH")
 	flags.NewVar(&cmder.probe.Timeout, "timeout", rentalcmd.DefaultWaitTimeout, "how long --wait waits")
+	_ = cmd.RegisterFlagCompletionFunc("type", naja.FixedCompletions([]string{"vm", "bare-metal"}, naja.ShellCompDirectiveNoFileComp))
 	cmder.output.AddFlags(cmd)
 	command.AddYesFlag(cmd, &cmder.yes)
 	cmd.SetFlagErrorFunc(func(_ *naja.Command, err error) error {

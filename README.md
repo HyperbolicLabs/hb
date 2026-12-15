@@ -15,7 +15,9 @@ hb terminate ID      # end billing for the rental and delete the local disk
 ```
 
 Use `--json` on data commands for machine-readable results. Prompts, progress
-and suggestions go to stderr. Generate shell completions with `hb completion`.
+and suggestions go to stderr. Run `hb completion --help` for shell setup.
+Tab completion for a rental ID uses your API key to list active rentals, with
+a one-second timeout. It never starts a machine, connects to one, or ends it.
 
 ## Build from source
 

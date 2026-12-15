@@ -36,7 +36,8 @@ func newTerminateCmd(cmder *terminateCommander) *naja.Command {
 		Long:  terminateLongDesc,
 		Example: `  hb terminate ID
   hb terminate ID --yes --json`,
-		Args: naja.ExactArgs(1),
+		Args:              naja.ExactArgs(1),
+		ValidArgsFunction: rentalcmd.CompleteID,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
 		},
