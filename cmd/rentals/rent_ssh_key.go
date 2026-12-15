@@ -4,19 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
-	"strings"
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
-	"golang.org/x/crypto/ssh"
+
+	"github.com/HyperbolicLabs/hb/internal/sshkey"
 )
 
 type rentSSHKey struct {
-	id          int
-	detail      string
-	fingerprint string
+	id     int
+	detail string
 }
 
 // chooseSSHKey only reads the account; a key with no ID must be saved after confirmation.
@@ -30,7 +27,7 @@ func (c *rentCommander) chooseSSHKey(ctx context.Context) (rentSSHKey, error) {
 		return rentSSHKey{}, fmt.Errorf("list saved SSH keys: %w", err)
 	}
 
-	if c.sshKeyID == 0 && c.publicKey == "" {
+	if c.sshKeyID == 0 && c.publicKey.Canonical == "" {
 		switch len(keys) {
 		case 0:
 			return rentSSHKey{}, errors.New("no SSH public key is saved; pass `--ssh-key FILE.pub` to save and authorize one")
@@ -48,7 +45,7 @@ func (c *rentCommander) chooseSSHKey(ctx context.Context) (rentSSHKey, error) {
 			if k.ID != c.sshKeyID {
 				continue
 			}
-		} else if parsed := parseRentPublicKey(k.PublicKey); parsed == nil || marshalRentPublicKey(parsed) != c.publicKey {
+		} else if parsed, err := sshkey.Parse(k.PublicKey); err != nil || parsed.Canonical != c.publicKey.Canonical {
 			continue
 		}
 		if match != nil {
@@ -62,12 +59,8 @@ func (c *rentCommander) chooseSSHKey(ctx context.Context) (rentSSHKey, error) {
 	if c.sshKeyID != 0 {
 		return rentSSHKey{}, fmt.Errorf("SSH key ID %d is not saved on this account; run `hb ssh-key list`", c.sshKeyID)
 	}
-
-	fingerprint := rentKeyFingerprint(c.publicKey)
-	return rentSSHKey{
-		detail:      fmt.Sprintf("Save public key %q (%s) to your account and authorize it on this machine.", filepath.Base(c.sshKey), fingerprint),
-		fingerprint: fingerprint,
-	}, nil
+	detail := fmt.Sprintf("Save public key %q (%s) to your account and authorize it on this machine.", filepath.Base(c.sshKey), c.publicKey.Fingerprint)
+	return rentSSHKey{detail: detail}, nil
 }
 
 func savedRentSSHKey(k hyperbolic.SSHKeyWithLiveRentalCount) (rentSSHKey, error) {
@@ -78,8 +71,8 @@ func savedRentSSHKey(k hyperbolic.SSHKeyWithLiveRentalCount) (rentSSHKey, error)
 	if name := k.Name.GetOrEmpty(); name != "" {
 		detail += fmt.Sprintf(" (%q)", name)
 	}
-	if fingerprint := rentKeyFingerprint(k.PublicKey); fingerprint != "" {
-		detail += " " + fingerprint
+	if public, err := sshkey.Parse(k.PublicKey); err == nil {
+		detail += " " + public.Fingerprint
 	}
 	return rentSSHKey{id: k.ID, detail: detail + " on this machine."}, nil
 }
@@ -89,87 +82,18 @@ func (c *rentCommander) authorizeSSHKey(ctx context.Context, key rentSSHKey) (in
 		return key.id, nil
 	}
 	saved, err := c.session.client.SSHKeys.Create(ctx, hyperbolic.CreateSSHKeyParams{
-		Name: hyperbolic.Ptr("added by hb"), PublicKey: c.publicKey,
+		Name: hyperbolic.Ptr("added by hb"), PublicKey: c.publicKey.Canonical,
 	})
 	if err != nil {
-		err = rentSSHKeySaveError{err}
+		err = sshkey.CreateError(err)
 	} else if saved == nil || saved.ID <= 0 {
 		err = fmt.Errorf("API acknowledged the SSH key without a valid ID: %w", hyperbolic.ErrOutcomeUnknown)
 	}
 	if hyperbolic.IsOutcomeUnknown(err) {
-		return 0, fmt.Errorf("could not tell whether the SSH key was saved; no rental was requested. Run `hb ssh-key list` with the same API settings and look for %s before trying again: %w", key.fingerprint, err)
+		return 0, fmt.Errorf("could not tell whether the SSH key was saved; no rental was requested. Run `hb ssh-key list` with the same API settings and look for %s before trying again: %w", c.publicKey.Fingerprint, err)
 	}
 	if err != nil {
 		return 0, fmt.Errorf("could not save the SSH key; no rental was requested: %w", err)
 	}
 	return saved.ID, nil
-}
-
-// The server can echo submitted key material. Preserve status and outcome checks, not its text.
-type rentSSHKeySaveError struct{ error }
-
-func (e rentSSHKeySaveError) Error() string {
-	if hyperbolic.HasCode(e.error, hyperbolic.CodeSSHPublicKeyAlreadyExists) {
-		return "this key already exists; use `hb ssh-key list` to find its ID"
-	}
-	if status := hyperbolic.StatusCode(e.error); status != 0 {
-		return fmt.Sprintf("request failed (HTTP %d)", status)
-	}
-	return "could not get a valid response from the API"
-}
-
-func (e rentSSHKeySaveError) Unwrap() error { return e.error }
-
-func readRentPublicKey(path string) (string, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", fmt.Errorf("--ssh-key: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", errors.New("--ssh-key: expected a regular public key file")
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return "", fmt.Errorf("--ssh-key: %w", err)
-	}
-	defer func() { _ = file.Close() }()
-
-	const maxPublicKeyLength = 16384 // API limit, excluding the file's line ending
-	data, err := io.ReadAll(io.LimitReader(file, maxPublicKeyLength+3))
-	if err != nil {
-		return "", fmt.Errorf("--ssh-key: %w", err)
-	}
-	if len(data) > maxPublicKeyLength+2 || len(strings.TrimSpace(string(data))) > maxPublicKeyLength {
-		return "", errors.New("--ssh-key: public key file is too large")
-	}
-	key := parseRentPublicKey(string(data))
-	if key == nil {
-		return "", errors.New("--ssh-key: expected one OpenSSH public key; pass the .pub file, not a private key")
-	}
-	// Do not upload a comment from a local file; it is not part of the key.
-	return marshalRentPublicKey(key), nil
-}
-
-func parseRentPublicKey(text string) ssh.PublicKey {
-	line := strings.TrimSpace(text)
-	typeEnd := strings.IndexAny(line, " \t")
-	if typeEnd <= 0 || strings.ContainsAny(line, "\x00\r\n") {
-		return nil
-	}
-	key, _, options, _, err := ssh.ParseAuthorizedKey([]byte(line))
-	if err != nil || len(options) != 0 || key.Type() != line[:typeEnd] {
-		return nil
-	}
-	return key
-}
-
-func marshalRentPublicKey(key ssh.PublicKey) string {
-	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
-}
-
-func rentKeyFingerprint(text string) string {
-	if key := parseRentPublicKey(text); key != nil {
-		return ssh.FingerprintSHA256(key)
-	}
-	return ""
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/rental"
 	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
+	"github.com/HyperbolicLabs/hb/internal/sshkey"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
@@ -59,7 +60,7 @@ type rentCommander struct {
 	rentalType     hyperbolic.RentalType
 	rentalLabel    string
 	generatedLabel bool
-	publicKey      string
+	publicKey      sshkey.Public
 	confirmYes     bool
 
 	// Fields so tests can poll quickly and fake the SSH probe.
@@ -115,7 +116,7 @@ func newRentCmd(cmder *rentCommander) *naja.Command {
 
 func (c *rentCommander) prepare(cmd *naja.Command, args []string) error {
 	c.confirmYes, c.yes = c.yes, false
-	c.publicKey = ""
+	c.publicKey = sshkey.Public{}
 	if len(args) == 0 {
 		return errors.New("MODEL is required, e.g. `hb rent h100`; run `hb gpus` to browse")
 	}
@@ -170,9 +171,9 @@ func (c *rentCommander) prepare(cmd *naja.Command, args []string) error {
 		return err
 	}
 	if c.sshKey != "" {
-		key, err := readRentPublicKey(c.sshKey)
+		key, err := sshkey.Read(c.sshKey)
 		if err != nil {
-			return err
+			return fmt.Errorf("--ssh-key: %w", err)
 		}
 		c.publicKey = key
 	}
