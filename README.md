@@ -2,9 +2,22 @@
 
 _**The Hyperbolic CLI**_
 
-A command-line client for the public Hyperbolic API. It shows what is
-available to rent, rents GPU machines, reaches them over SSH, and terminates
-them.
+Find, rent and use GPU machines on Hyperbolic. Run `hb` for a quick start,
+`hb --help` for all commands, or `hb <command> --help` for examples.
+
+```sh
+hb gpus h100         # browse offers without an API key
+hb account key set   # verify and save an API key
+hb rent h100         # review the cost and SSH key before renting
+hb status            # find your rental ID
+hb ssh ID            # replace ID with the rental ID
+hb terminate ID      # end billing for the rental and delete the local disk
+```
+
+Use `--json` on data commands for machine-readable results. Prompts, progress
+and suggestions go to stderr. Generate shell completions with `hb completion`.
+
+## Build from source
 
 ```sh
 make build

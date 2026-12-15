@@ -8,7 +8,7 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
 )
 
-const execShortDesc = "Run a command on a rental and exit with its status"
+const execShortDesc = "Run a command and return its exit status"
 
 const execLongDesc = `Run a command on a rental over SSH and exit with its status. Everything
 after the rental id is the command, so hb's flags go before the id.`
@@ -22,7 +22,7 @@ func NewExecCmd() *naja.Command { return newExecCmd(&execCommander{}) }
 
 func newExecCmd(cmder *execCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "exec ID [--] COMMAND [ARGS...]",
+		Use:   "exec ID [--] COMMAND...",
 		Short: execShortDesc,
 		Long:  execLongDesc,
 		Example: `  hb exec ID -- nvidia-smi

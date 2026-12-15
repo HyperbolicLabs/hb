@@ -2,7 +2,9 @@
 package cmd
 
 import (
-	"charm.land/lipgloss/v2"
+	"fmt"
+	"strings"
+
 	"github.com/naja-go/naja"
 
 	"github.com/HyperbolicLabs/hb/cmd/account"
@@ -15,43 +17,64 @@ import (
 	"github.com/HyperbolicLabs/hb/pkg/utils"
 )
 
-// NewRootCmd creates the root Naja command for the hb Hyperbolic CLI.
-func NewRootCmd() *naja.Command {
-	root := &naja.Command{
-		Use:   "hb",
-		Short: "The Hyperbolic CLI",
-		Long: `The Hyperbolic CLI
+const rootShortDesc = "Rent and use GPU machines on Hyperbolic"
+
+const rootLongDesc = `The Hyperbolic CLI — rent and use GPU machines`
+
+const rootHelpFooter = `
+Also: help, completion, version (--version for the version alone)
+Run hb <command> --help for examples and options.
 
 Environment:
   HYPERBOLIC_API_KEY  Overrides the key saved by hb account key set.
   HYPERBOLIC_API_URL  Default for --api-url.
   NO_COLOR            Print plain output with no colors or borders.
-  CLICOLOR_FORCE      Style output even when it is not a terminal.`,
+  CLICOLOR_FORCE      Style output even when it is not a terminal.`
+
+// NewRootCmd creates the root Naja command for the hb Hyperbolic CLI.
+func NewRootCmd() *naja.Command {
+	root := &naja.Command{
+		Use:     "hb",
+		Short:   rootShortDesc,
+		Long:    rootLongDesc,
 		Version: utils.Version,
-		// A failed API call is not a usage mistake, so do not answer it with the usage text.
+		// A failed API call is not a usage mistake.
 		SilenceUsage: true,
 		Args:         naja.NoArgs,
 		RunE: func(cmd *naja.Command, _ []string) error {
-			_, err := lipgloss.Fprintln(cmd.OutOrStdout(), ui.Banner(utils.Version))
-			return err
+			return ui.Banner(cmd.OutOrStdout(), utils.Version)
 		},
 	}
 	root.SetVersionTemplate("{{.Version}}\n")
 
-	root.AddCommand(
-		account.NewAccountCmd(),
-		gpus.NewGpusCmd(),
-		rentals.NewRentCmd(),
-		rentals.NewStatusCmd(),
-		rentals.NewWaitCmd(),
-		rentals.NewSSHCmd(),
-		rentals.NewExecCmd(),
-		rentals.NewCpCmd(),
-		rentals.NewForwardCmd(),
-		rentals.NewTerminateCmd(),
-		sshkey.NewSSHKeyCmd(),
-		version.NewVersionCmd(),
-		volume.NewVolumeCmd(),
-	)
+	// Describe the workflow in registration order without changing Naja's
+	// global command sorting or duplicating the commands' usage strings.
+	var help strings.Builder
+	help.WriteString(root.Long + "\n")
+	group := func(title string, commands ...*naja.Command) {
+		root.AddCommand(commands...)
+		fmt.Fprintf(&help, "\n%s\n", title)
+		for _, c := range commands {
+			fmt.Fprintf(&help, "  %-25s  %s\n", c.Use, c.Short)
+		}
+	}
+	group("Rentals",
+		gpus.NewGpusCmd(), rentals.NewRentCmd(), rentals.NewStatusCmd(),
+		rentals.NewWaitCmd(), rentals.NewTerminateCmd())
+	group("Work on a rental",
+		rentals.NewSSHCmd(), rentals.NewExecCmd(), rentals.NewCpCmd(), rentals.NewForwardCmd())
+	group("Access and resources",
+		account.NewAccountCmd(), sshkey.NewSSHKeyCmd(), volume.NewVolumeCmd())
+	root.AddCommand(version.NewVersionCmd())
+	help.WriteString(rootHelpFooter)
+
+	defaultHelp := root.HelpFunc()
+	root.SetHelpFunc(func(c *naja.Command, args []string) {
+		if c != root {
+			defaultHelp(c, args)
+			return
+		}
+		_, _ = fmt.Fprintln(c.OutOrStdout(), help.String())
+	})
 	return root
 }
