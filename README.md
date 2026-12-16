@@ -6,7 +6,21 @@
 
 `hb` - _**The Hyperbolic CLI**_
 
-Run `hb` for a quick start, `hb --help` for services and shared resources,
+## Install
+
+On macOS or Linux (x86_64 or ARM64), install the latest release:
+
+```sh
+curl -fsSL https://cli.hyperbolic.ai | sh
+```
+
+The installer verifies the binary's SHA-256 checksum and installs `hb` in
+`~/.local/bin`. Add that directory to your `PATH` if needed, then run
+`hb --version` to verify the installation.
+
+## Quick start
+
+Run `hb` for examples, `hb --help` for services and shared resources,
 or `hb compute` to see what you can do with GPU machines.
 
 ```sh
@@ -22,16 +36,6 @@ Use `--json` on commands that return data. Progress and prompts go to stderr.
 Run `hb completion --help` for shell setup. Machine ID completion uses your
 API key to list active machines, with a one-second timeout. It never starts,
 connects to or terminates a machine.
-
-## Build from source
-
-```sh
-make build
-./build/hb --help
-```
-
-`make build` embeds the Git version, commit SHA, and UTC build time.
-A plain `go build` reports `dev` with unknown commit and build time.
 
 ## See what is available
 
@@ -236,6 +240,16 @@ The CLI does not retry writes. If creation reports an unknown outcome (exit
 status 3), run `hb volume ls --json` against the same API and look for
 the submitted label and region. A missing match does not prove creation failed;
 verify the result before making another request to avoid duplicate charges.
+
+## Build from source
+
+```sh
+make build
+./build/hb --help
+```
+
+`make build` embeds the Git version, commit SHA, and UTC build time.
+A plain `go build` reports `dev` with unknown commit and build time.
 
 ## Build and publish releases
 
