@@ -2,7 +2,8 @@
 package cmd
 
 import (
-	"charm.land/lipgloss/v2"
+	"fmt"
+
 	"github.com/naja-go/naja"
 
 	"github.com/HyperbolicLabs/hb/cmd/account"
@@ -10,39 +11,47 @@ import (
 	"github.com/HyperbolicLabs/hb/cmd/sshkey"
 	"github.com/HyperbolicLabs/hb/cmd/version"
 	"github.com/HyperbolicLabs/hb/cmd/volume"
+	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 	"github.com/HyperbolicLabs/hb/pkg/utils"
 )
 
-// NewRootCmd creates the root Naja command for the hb Hyperbolic CLI.
-func NewRootCmd() *naja.Command {
-	root := &naja.Command{
-		Use:   "hb",
-		Short: "The Hyperbolic CLI",
-		Long: `The Hyperbolic CLI
+const rootShortDesc = "The Hyperbolic CLI"
 
+const rootEnvironment = `
 Environment:
   HYPERBOLIC_API_KEY  Overrides the key saved by hb account key set.
   HYPERBOLIC_API_URL  Default for --api-url.
   NO_COLOR            Print plain output with no colors or borders.
-  CLICOLOR_FORCE      Style output even when it is not a terminal.`,
+  CLICOLOR_FORCE      Style output even when it is not a terminal.`
+
+// NewRootCmd creates the root Naja command for the hb Hyperbolic CLI.
+func NewRootCmd() *naja.Command {
+	root := &naja.Command{
+		Use:     "hb",
+		Short:   rootShortDesc,
 		Version: utils.Version,
 		// A failed API call is not a usage mistake, so do not answer it with the usage text.
 		SilenceUsage: true,
 		Args:         naja.NoArgs,
 		RunE: func(cmd *naja.Command, _ []string) error {
-			_, err := lipgloss.Fprintln(cmd.OutOrStdout(), ui.Banner(utils.Version))
-			return err
+			return ui.Banner(cmd.OutOrStdout(), utils.Version)
 		},
 	}
 	root.SetVersionTemplate("{{.Version}}\n")
 
-	root.AddCommand(
-		account.NewAccountCmd(),
-		compute.NewComputeCmd(),
-		sshkey.NewSSHKeyCmd(),
-		version.NewVersionCmd(),
-		volume.NewVolumeCmd(),
-	)
+	command.AddGroup(root, "Services", compute.NewComputeCmd())
+	command.AddGroup(root, "Access and resources", account.NewAccountCmd(), sshkey.NewSSHKeyCmd(), volume.NewVolumeCmd())
+	command.AddGroup(root, "CLI", version.NewVersionCmd())
+	root.SetHelpCommandGroupID("CLI")
+	root.SetCompletionCommandGroupID("CLI")
+
+	help := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *naja.Command, args []string) {
+		help(cmd, args)
+		if cmd == root {
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), rootEnvironment)
+		}
+	})
 	return root
 }

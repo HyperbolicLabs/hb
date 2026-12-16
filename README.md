@@ -4,9 +4,24 @@
 
 `hb` - _**The Hyperbolic CLI**_
 
-A command-line client for the public Hyperbolic API. It shows what is
-available to rent, rents GPU machines, reaches them over SSH, and terminates
-them.
+Run `hb` for a quick start, `hb --help` for services and shared resources,
+or `hb compute` to see what you can do with GPU machines.
+
+```sh
+hb compute discover h100   # compare offers without a key
+hb account key set         # verify and save an API key
+hb compute rent h100       # review the price and SSH key before confirming
+hb compute ls              # find your machine ID
+hb compute ssh ID          # replace ID with the machine ID
+hb compute terminate ID    # end billing and delete the local disk
+```
+
+Use `--json` on commands that return data. Progress and prompts go to stderr.
+Run `hb completion --help` for shell setup. Machine ID completion uses your
+API key to list active machines, with a one-second timeout. It never starts,
+connects to or terminates a machine.
+
+## Build from source
 
 ```sh
 make build
@@ -42,7 +57,7 @@ API keys are not sent unencrypted over the network.
 
 ## Save an API key
 
-A key adds spot prices and spot capacity, for accounts that have spot rentals.
+A key adds spot prices for accounts with access to spot machines.
 
 ```sh
 hb account key set       # verify and save a key at the hidden prompt
@@ -247,20 +262,12 @@ allow assets to be added after publication.
 make check    # format, tidy, lint, test and build
 ```
 
-The code is laid out as `cmd/<command>` for commands and `internal/` for
-SDK setup, rental-option presentation, rental lookups, running ssh and scp,
-config, notifications and terminal UI.
-API requests use [hyperbolic-go](https://github.com/HyperbolicLabs/hyperbolic-go)
-with a 15-second timeout and one attempt per poll. Rental-option JSON retains
+The Go packages follow the command tree: `hb compute rent` lives in
+`cmd/compute/rent.go`, `hb account key set` in `cmd/account/key/set.go`.
+Service helpers stay with the commands that use them. Shared code lives in
+`internal/`. API requests use [hyperbolic-go](https://github.com/HyperbolicLabs/hyperbolic-go)
+with a 15-second timeout and one attempt per poll. Discovery retains raw JSON
 fields not yet exposed by the SDK's typed models, including spot pricing.
-
-Command constructors own metadata, flags and hook wiring. Stateful operations use
-an unexported `<name>Commander`: `PreRunE` resolves configuration and validates
-options, and `RunE` delegates to its `run` method. GPU listing and spot watching
-share query/rendering helpers; each command owns its execution state. Key
-subcommands live in separate files, and simple show/remove operations remain
-standalone functions. Tests can inject command-local state without mutating
-package globals.
 
 See [DESIGN.md](DESIGN.md) for how to add a service or command and
 [AGENTS.md](AGENTS.md) for the rules for changing the code.
