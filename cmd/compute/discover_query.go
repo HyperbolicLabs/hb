@@ -1,6 +1,4 @@
-// Package gpus holds the commands that read rental options from the API:
-// hb gpus, which lists them, and hb spot, which watches for spot capacity.
-package gpus
+package compute
 
 import (
 	"context"
@@ -21,17 +19,18 @@ import (
 )
 
 const (
-	defaultInterval = 30 * time.Second
-	clearScreen     = "\x1b[2J\x1b[H"
+	defaultDiscoverInterval = 30 * time.Second
+	discoverClearScreen     = "\x1b[2J\x1b[H"
 )
 
 // Each call makes the API ask every provider for live capacity, so keep
 // polling slow. Tests can override this on their own query, not globally.
-const minInterval = 10 * time.Second
+const minDiscoverInterval = 10 * time.Second
 
-// query is the flags and state hb gpus and hb spot share.
-type query struct {
+type discoverQuery struct {
 	filter   rentaloptions.Filter
+	gpu      string
+	machine  string
 	apiURL   string
 	json     bool
 	interval time.Duration
@@ -42,25 +41,53 @@ type query struct {
 	styled          bool
 }
 
-func (q *query) addFlags(cmd *naja.Command) {
+func (q *discoverQuery) addFlags(cmd *naja.Command) {
 	flags := cmd.Flags()
-	flags.NewVar(&q.filter.GPU, "gpu", "", "only GPU types containing this text, e.g. h100")
+	flags.NewVar(&q.gpu, "gpu", "", "GPU model search (alternative to MODEL)")
 	flags.NewVar(&q.filter.Region, "region", "", "only this region, e.g. us-east-4")
+	flags.NewVar(&q.filter.Count, "count", 0, "only offers with exactly this many GPUs; show total hourly prices")
 	flags.NewVar(&q.filter.MinCount, "min-count", 0, "only options with at least this many GPUs")
+	flags.NewVar(&q.machine, "type", "", "machine type: vm or bare-metal")
 	flags.NewVar(&q.json, "json", false, "print the matching options as JSON")
-	flags.NewVar(&q.interval, "interval", defaultInterval, fmt.Sprintf("time between polls (minimum %s)", q.minInterval()))
+	flags.NewVar(&q.interval, "interval", defaultDiscoverInterval, fmt.Sprintf("time between polls (minimum %s)", q.minInterval()))
 	config.AddAPIURLFlag(cmd, &q.apiURL)
 }
 
-func (q *query) minInterval() time.Duration {
+func (q *discoverQuery) minInterval() time.Duration {
 	if q.minimumInterval > 0 {
 		return q.minimumInterval
 	}
-	return minInterval
+	return minDiscoverInterval
 }
 
 // prepare resolves configuration, validates flags and builds the SDK client.
-func (q *query) prepare(cmd *naja.Command) error {
+func (q *discoverQuery) prepare(cmd *naja.Command, args []string) error {
+	flags := cmd.Flags()
+	q.filter.GPU = q.gpu
+	if len(args) > 0 {
+		if flags.Changed("gpu") {
+			return errors.New("use either MODEL or --gpu, not both")
+		}
+		q.filter.GPU = args[0]
+	}
+	if flags.Changed("count") {
+		if flags.Changed("min-count") {
+			return errors.New("use either --count or --min-count, not both")
+		}
+		if q.filter.Count < 1 {
+			return errors.New("--count must be at least 1")
+		}
+	}
+	switch {
+	case q.machine == "vm":
+		q.filter.MachineType = string(hyperbolic.RentalTypeVirtualMachine)
+	case q.machine == string(hyperbolic.RentalTypeBareMetal):
+		q.filter.MachineType = string(hyperbolic.RentalTypeBareMetal)
+	case !flags.Changed("type"):
+		q.filter.MachineType = ""
+	default:
+		return errors.New("--type must be vm or bare-metal")
+	}
 	if q.filter.MinCount < 0 {
 		return errors.New("--min-count must be 0 or more")
 	}
@@ -89,7 +116,7 @@ func (q *query) prepare(cmd *naja.Command) error {
 }
 
 // fetch returns the rental options that match the filter.
-func (q *query) fetch(ctx context.Context) ([]rentaloptions.RentalOption, error) {
+func (q *discoverQuery) fetch(ctx context.Context) ([]rentaloptions.RentalOption, error) {
 	var options []rentaloptions.RentalOption
 	load := func(ctx context.Context) (err error) {
 		options, err = rentaloptions.List(ctx, q.client)
@@ -111,17 +138,17 @@ func (q *query) fetch(ctx context.Context) ([]rentaloptions.RentalOption, error)
 }
 
 // watchHeader stamps one poll of a repeating view, clearing the screen first on a terminal.
-func (q *query) watchHeader(w io.Writer) string {
+func (q *discoverQuery) watchHeader(w io.Writer) string {
 	header := fmt.Sprintf("%s  refreshing every %s, Ctrl+C to stop", time.Now().UTC().Format(time.RFC3339), q.interval)
 	if ui.IsTerminal(w) {
-		return clearScreen + ui.Paint(header, ui.Muted)
+		return discoverClearScreen + ui.Paint(header, ui.Muted)
 	}
 	return header
 }
 
-// poll calls fn every interval until ctx is cancelled, which is how Ctrl+C
+// pollDiscover calls fn every interval until ctx is cancelled, which is how Ctrl+C
 // ends it. A failed poll is reported on errw and retried.
-func poll(ctx context.Context, interval time.Duration, errw io.Writer, fn func(context.Context) error) error {
+func pollDiscover(ctx context.Context, interval time.Duration, errw io.Writer, fn func(context.Context) error) error {
 	for {
 		if err := fn(ctx); err != nil {
 			if ctx.Err() != nil || errors.Is(err, context.Canceled) {
@@ -137,8 +164,8 @@ func poll(ctx context.Context, interval time.Duration, errw io.Writer, fn func(c
 	}
 }
 
-// printJSON writes options as indented JSON, or as one line when compact.
-func printJSON(w io.Writer, options []rentaloptions.RentalOption, compact bool) error {
+// printDiscoverJSON writes options as indented JSON, or as one line when compact.
+func printDiscoverJSON(w io.Writer, options []rentaloptions.RentalOption, compact bool) error {
 	enc := json.NewEncoder(w)
 	if !compact {
 		enc.SetIndent("", "  ")
@@ -146,8 +173,8 @@ func printJSON(w io.Writer, options []rentaloptions.RentalOption, compact bool) 
 	return enc.Encode(options)
 }
 
-// println writes to w, dropping colors the destination cannot show.
-func println(w io.Writer, text string) error {
+// printDiscover writes to w, dropping colors the destination cannot show.
+func printDiscover(w io.Writer, text string) error {
 	_, err := lipgloss.Fprintln(w, text)
 	return err
 }

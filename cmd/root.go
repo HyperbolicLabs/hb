@@ -6,7 +6,7 @@ import (
 	"github.com/naja-go/naja"
 
 	"github.com/HyperbolicLabs/hb/cmd/account"
-	"github.com/HyperbolicLabs/hb/cmd/gpus"
+	"github.com/HyperbolicLabs/hb/cmd/compute"
 	"github.com/HyperbolicLabs/hb/cmd/rentals"
 	"github.com/HyperbolicLabs/hb/cmd/sshkey"
 	"github.com/HyperbolicLabs/hb/cmd/version"
@@ -40,8 +40,7 @@ Environment:
 
 	root.AddCommand(
 		account.NewAccountCmd(),
-		gpus.NewGpusCmd(),
-		gpus.NewSpotCmd(),
+		compute.NewComputeCmd(),
 		rentals.NewRentalsCmd(),
 		sshkey.NewSSHKeyCmd(),
 		version.NewVersionCmd(),
