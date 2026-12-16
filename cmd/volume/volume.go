@@ -12,10 +12,11 @@ import (
 )
 
 const volumeShortDesc = "Manage network storage volumes"
-const volumeLongDesc = `Manage network storage volumes independently of GPU rentals.
+const volumeLongDesc = `Manage network storage volumes independently of GPU machines.
 
-Use options to see available regions, capacity limits and prices, and list
-to see volumes you own. Volumes can be attached to bare-metal rentals.`
+Use options to see available regions, capacity limits and prices, and ls
+to see volumes you own. Volumes can be attached to eligible bare-metal machines.
+Ending a machine does not delete its volumes.`
 
 // NewVolumeCmd creates the volume command group. Run bare, it prints help.
 func NewVolumeCmd() *naja.Command {
@@ -23,8 +24,12 @@ func NewVolumeCmd() *naja.Command {
 		Use:   "volume",
 		Short: volumeShortDesc,
 		Long:  volumeLongDesc,
+		Example: `  hb volume options
+  hb volume ls --json`,
+		Args: naja.NoArgs,
+		RunE: func(cmd *naja.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(NewOptionsCmd(), NewListCmd(), NewCreateCmd(), NewUpdateCmd(), NewAttachCmd(), NewTerminateCmd())
+	cmd.AddCommand(NewOptionsCmd(), NewLsCmd(), NewCreateCmd(), NewUpdateCmd(), NewAttachCmd(), NewDeleteCmd())
 	return cmd
 }
 
@@ -68,6 +73,6 @@ func writeAcknowledgement(cmd *naja.Command, api *command.API, detail string, re
 	if message != "" {
 		detail += " API: " + message
 	}
-	_, err := fmt.Fprintln(cmd.OutOrStdout(), detail+" Check `hb volume list` for the current state.")
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), detail+" Check `hb volume ls` for the current state.")
 	return err
 }

@@ -12,20 +12,24 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/command"
 )
 
-const listShortDesc = "List saved SSH public keys"
-const listLongDesc = `List SSH public keys saved to your account. Pass --rental to list only the keys attached to that rental.`
+const lsShortDesc = "List saved SSH public keys"
+const lsLongDesc = `List SSH public keys saved to your account. Pass --machine to list only the keys attached to that machine.`
 
-type listCommander struct {
-	api      command.API
-	rentalID string
+type lsCommander struct {
+	api       command.API
+	machineID string
 }
 
-func newListCmd(c *listCommander) *naja.Command {
+// NewLsCmd creates the SSH key ls command.
+func NewLsCmd() *naja.Command { return newLsCmd(&lsCommander{}) }
+
+func newLsCmd(c *lsCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "list",
-		Short: listShortDesc,
-		Long:  listLongDesc,
-		Args:  naja.NoArgs,
+		Use:     "ls",
+		Aliases: []string{"list"},
+		Short:   lsShortDesc,
+		Long:    lsLongDesc,
+		Args:    naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return c.prepare(cmd)
 		},
@@ -34,22 +38,22 @@ func newListCmd(c *listCommander) *naja.Command {
 		},
 	}
 	c.api.AddFlags(cmd)
-	cmd.Flags().NewVar(&c.rentalID, "rental", "", "list keys attached to this rental")
+	cmd.Flags().NewVar(&c.machineID, "machine", "", "machine ID to filter attached keys")
 	return cmd
 }
 
-func (c *listCommander) prepare(cmd *naja.Command) error {
-	if cmd.Flags().Changed("rental") {
-		if err := validateRentalID(c.rentalID); err != nil {
+func (c *lsCommander) prepare(cmd *naja.Command) error {
+	if cmd.Flags().Changed("machine") {
+		if err := validateMachineID(c.machineID); err != nil {
 			return err
 		}
 	}
 	return c.api.Prepare(cmd)
 }
 
-func (c *listCommander) run(cmd *naja.Command) error {
-	if cmd.Flags().Changed("rental") {
-		return c.listForRental(cmd)
+func (c *lsCommander) run(cmd *naja.Command) error {
+	if cmd.Flags().Changed("machine") {
+		return c.listForMachine(cmd)
 	}
 	keys, err := c.api.Client.SSHKeys.List(cmd.Context())
 	if err != nil {
@@ -66,7 +70,7 @@ func (c *listCommander) run(cmd *naja.Command) error {
 		return err
 	}
 	table := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(table, "ID\tNAME\tFINGERPRINT\tLIVE RENTALS"); err != nil {
+	if _, err := fmt.Fprintln(table, "ID\tNAME\tFINGERPRINT\tLIVE MACHINES"); err != nil {
 		return err
 	}
 	for _, key := range keys {
@@ -77,10 +81,10 @@ func (c *listCommander) run(cmd *naja.Command) error {
 	return table.Flush()
 }
 
-func (c *listCommander) listForRental(cmd *naja.Command) error {
-	keys, err := c.api.Client.SSHKeys.ListForRental(cmd.Context(), hyperbolic.ListRentalSSHKeysParams{RentalID: c.rentalID})
+func (c *lsCommander) listForMachine(cmd *naja.Command) error {
+	keys, err := c.api.Client.SSHKeys.ListForRental(cmd.Context(), hyperbolic.ListRentalSSHKeysParams{RentalID: c.machineID})
 	if err != nil {
-		return command.APIError("list rental SSH keys", err)
+		return command.APIError("list machine SSH keys", err)
 	}
 	if c.api.JSON() {
 		if keys == nil {
@@ -89,7 +93,7 @@ func (c *listCommander) listForRental(cmd *naja.Command) error {
 		return command.WriteJSON(cmd, keys)
 	}
 	if len(keys) == 0 {
-		_, err := fmt.Fprintf(cmd.OutOrStdout(), "No SSH keys attached to rental %q.\n", c.rentalID)
+		_, err := fmt.Fprintf(cmd.OutOrStdout(), "No SSH keys attached to machine %q.\n", c.machineID)
 		return err
 	}
 

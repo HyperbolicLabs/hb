@@ -9,22 +9,24 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/command"
 )
 
-const detachShortDesc = "Deauthorize a saved SSH public key on a rental"
-const detachLongDesc = `Detach a saved SSH public key from a running or pending virtual machine rental that supports SSH key updates. This does not delete the account key.`
+const detachShortDesc = "Deauthorize a saved SSH public key on a machine"
+const detachLongDesc = `Detach a saved SSH public key from a running or pending virtual machine
+that supports SSH key updates. This does not remove the key from your account.
+Pass --yes with --json or without a terminal.`
 
 type detachCommander struct {
-	rentalKeyTarget
+	machineKeyTarget
 	yes bool
 }
 
 func newDetachCmd(c *detachCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "detach KEY_ID",
-		Short: detachShortDesc,
-		Long:  detachLongDesc,
-		Args:  naja.ExactArgs(1),
-		PreRunE: func(cmd *naja.Command, args []string) error {
-			return c.prepare(cmd, args[0])
+		Use:     "detach KEY_ID --machine MACHINE_ID",
+		Short:   detachShortDesc,
+		Long:    detachLongDesc,
+		Example: "  hb ssh-key detach 42 --machine rnt_123 --yes --json",
+		PreRunE: func(cmd *naja.Command, _ []string) error {
+			return c.prepare(cmd)
 		},
 		RunE: func(cmd *naja.Command, _ []string) error {
 			return c.run(cmd)
@@ -35,26 +37,29 @@ func newDetachCmd(c *detachCommander) *naja.Command {
 	return cmd
 }
 
-func (c *detachCommander) prepare(cmd *naja.Command, rawID string) error {
-	if err := c.rentalKeyTarget.prepare(cmd, rawID); err != nil {
+func (c *detachCommander) prepare(cmd *naja.Command) error {
+	yes := c.yes
+	c.yes = false
+	args := cmd.Flags().Args()
+	if err := naja.ExactArgs(1)(cmd, args); err != nil {
 		return err
 	}
-	return command.CheckConfirmation(cmd, c.api.JSON(), c.yes)
+	if err := c.machineKeyTarget.prepare(cmd, args[0]); err != nil {
+		return err
+	}
+	detail := fmt.Sprintf("Detach SSH key %d from machine %q? It will no longer authorize new SSH connections to that machine.", c.id, c.machineID)
+	return command.Confirm(cmd, c.api.JSON(), yes, detail)
 }
 
 func (c *detachCommander) run(cmd *naja.Command) error {
-	detail := fmt.Sprintf("Detach SSH key %d from rental %q? It will no longer authorize new SSH connections to that rental.", c.id, c.rentalID)
-	if err := command.Confirm(cmd, c.api.JSON(), c.yes, detail); err != nil {
-		return err
-	}
 	if err := c.checkEligibility(cmd); err != nil {
 		return err
 	}
 	result, err := c.api.Client.Rentals.DetachSSHKey(cmd.Context(), hyperbolic.DetachSSHKeyParams{
-		RentalID: c.rentalID, SSHPublicKeyID: c.id,
+		RentalID: c.machineID, SSHPublicKeyID: c.id,
 	})
 	if err != nil {
 		return command.APIError("detach SSH key", err)
 	}
-	return c.writeResult(cmd, result, "detachment", fmt.Sprintf("Detached SSH key %d from rental %q.", c.id, c.rentalID))
+	return c.writeResult(cmd, result, "detachment", fmt.Sprintf("Detached SSH key %d from machine %q.", c.id, c.machineID))
 }

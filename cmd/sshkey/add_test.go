@@ -56,7 +56,7 @@ func TestSSHKeyAddDoesNotEchoAPIErrorDetails(t *testing.T) {
 	public, _ := testKey(t)
 	srv.InjectFault(hyperbolictest.Fault{Method: http.MethodPost, Path: hyperbolictest.PathSSHKeys,
 		Status: http.StatusBadRequest, Message: "rejected submitted key: " + public})
-	result := run(t, "add", writeKeyFile(t, public), "--api-url", srv.URL, "--output", "json")
+	result := run(t, "add", writeKeyFile(t, public), "--api-url", srv.URL, "--json")
 	requireFailure(t, result, "HTTP 400")
 	requireNoKeyLeak(t, result, public)
 	if status := hyperbolic.StatusCode(result.err); status != http.StatusBadRequest || hyperbolic.IsOutcomeUnknown(result.err) {
@@ -73,9 +73,9 @@ func TestSSHKeyAddUnknownOutcomeReconcilesByFingerprint(t *testing.T) {
 	public, fingerprint := testKey(t)
 	srv.InjectFault(hyperbolictest.Fault{Method: http.MethodPost, Path: hyperbolictest.PathSSHKeys,
 		Status: http.StatusInternalServerError, AfterCommit: true, Message: "failure after saving " + public})
-	result := run(t, "add", writeKeyFile(t, public), "--api-url", srv.URL, "--output", "json")
+	result := run(t, "add", writeKeyFile(t, public), "--api-url", srv.URL, "--json")
 	requireFailure(t, result, "may have taken effect")
-	if !hyperbolic.IsOutcomeUnknown(result.err) || !strings.Contains(result.err.Error(), "`hb ssh-key list`") || !strings.Contains(result.err.Error(), fingerprint) {
+	if !hyperbolic.IsOutcomeUnknown(result.err) || !strings.Contains(result.err.Error(), "`hb ssh-key ls`") || !strings.Contains(result.err.Error(), fingerprint) {
 		t.Errorf("expected SDK outcome uncertainty and reconciliation by fingerprint, got %v", result.err)
 	}
 	requireNoKeyLeak(t, result, public)
@@ -85,7 +85,7 @@ func TestSSHKeyAddUnknownOutcomeReconcilesByFingerprint(t *testing.T) {
 	if count := srv.Requests(http.MethodGet, hyperbolictest.PathSSHKeys); count != 0 {
 		t.Fatalf("add made %d spontaneous reads", count)
 	}
-	list := run(t, "list", "--api-url", srv.URL)
+	list := run(t, "ls", "--api-url", srv.URL)
 	requireSuccess(t, list)
 	if !strings.Contains(list.out, fingerprint) {
 		t.Errorf("key committed but its fingerprint was not found: %q", list.out)

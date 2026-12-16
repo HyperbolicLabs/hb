@@ -10,22 +10,23 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/command"
 )
 
-const listShortDesc = "List your storage volumes"
-const listLongDesc = "List your network storage volumes, including their status and attached rentals."
+const lsShortDesc = "List your storage volumes"
+const lsLongDesc = "List your network storage volumes, including their status and attached machines."
 
-type listCommander struct {
+type lsCommander struct {
 	api command.API
 }
 
-// NewListCmd creates the volume list command.
-func NewListCmd() *naja.Command { return newListCmd(&listCommander{}) }
+// NewLsCmd creates the volume ls command.
+func NewLsCmd() *naja.Command { return newLsCmd(&lsCommander{}) }
 
-func newListCmd(cmder *listCommander) *naja.Command {
+func newLsCmd(cmder *lsCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "list",
-		Short: listShortDesc,
-		Long:  listLongDesc,
-		Args:  naja.NoArgs,
+		Use:     "ls",
+		Aliases: []string{"list"},
+		Short:   lsShortDesc,
+		Long:    lsLongDesc,
+		Args:    naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
 		},
@@ -37,9 +38,9 @@ func newListCmd(cmder *listCommander) *naja.Command {
 	return cmd
 }
 
-func (c *listCommander) prepare(cmd *naja.Command) error { return c.api.Prepare(cmd) }
+func (c *lsCommander) prepare(cmd *naja.Command) error { return c.api.Prepare(cmd) }
 
-func (c *listCommander) run(cmd *naja.Command) error {
+func (c *lsCommander) run(cmd *naja.Command) error {
 	volumes, err := c.api.Client.StorageVolumes.List(cmd.Context())
 	if err != nil {
 		return command.APIError("list storage volumes", err)
@@ -52,7 +53,7 @@ func (c *listCommander) run(cmd *naja.Command) error {
 		return err
 	}
 	out := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(out, "VOLUME ID\tLABEL\tREGION\tSIZE (GB)\tSTATUS\tUS CENTS/HOUR\tATTACHED RENTALS"); err != nil {
+	if _, err := fmt.Fprintln(out, "VOLUME ID\tLABEL\tREGION\tSIZE (GB)\tSTATUS\tUS CENTS/HOUR\tATTACHED MACHINES"); err != nil {
 		return err
 	}
 	for _, volume := range volumes {

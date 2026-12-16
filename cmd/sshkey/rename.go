@@ -10,7 +10,7 @@ import (
 )
 
 const renameShortDesc = "Rename a saved SSH public key"
-const renameLongDesc = `Change the name of a saved SSH public key without changing the key or its rental attachments.`
+const renameLongDesc = `Change the name of a saved SSH public key without changing the key or its machine attachments.`
 
 type renameCommander struct {
 	api  command.API

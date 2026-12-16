@@ -81,7 +81,24 @@ func checkText(t *testing.T, got string, want ...string) {
 	}
 }
 
-func TestVolumeOptionsAndList(t *testing.T) {
+func TestVolumeDeleteIsTheOnlyDeletionVerb(t *testing.T) {
+	volumeConfig(t)
+	stdin := &confirmationReader{}
+	got := runVolume(cmd.NewRootCmd(), stdin)
+	if got.err != nil || got.stderr != "" || stdin.reads != 0 {
+		t.Fatalf("bare volume: %+v, reads=%d", got, stdin.reads)
+	}
+	checkText(t, got.stdout, "hb volume", "hb volume ls --json", "delete", "Request permanent deletion")
+	if strings.Contains(got.stdout, "terminate") {
+		t.Errorf("help advertises the old command: %q", got.stdout)
+	}
+	got = runVolume(cmd.NewRootCmd(), stdin, "terminate", "vol_1")
+	if got.err == nil || !strings.Contains(got.err.Error(), "unknown command") || got.stdout != "" || stdin.reads != 0 {
+		t.Fatalf("old command: %+v, reads=%d", got, stdin.reads)
+	}
+}
+
+func TestVolumeOptionsAndLs(t *testing.T) {
 	for _, tc := range []struct {
 		name, path, response string
 		text                 []string
@@ -92,9 +109,9 @@ func TestVolumeOptionsAndList(t *testing.T) {
 			text:     []string{"us-central-1", "64000", "0.01", "US CENTS/GB/HOUR"},
 		},
 		{
-			name: "list", path: volumePath,
+			name: "ls", path: volumePath,
 			response: `[{"storageVolumeId":"vol_1","userId":"user_1","label":"training-data","region":"us-central-1","sizeInGb":256,"status":"active","virtualIp":"192.0.2.1","costPerHourCents":2.56,"attachedRentalIds":["rent_1"],"createdAt":"2025-01-31T12:00:00Z","orgId":null,"startedAt":null,"updatedAt":null,"terminatedAt":null,"terminationReason":null}]`,
-			text:     []string{"vol_1", "training-data", "us-central-1", "SIZE (GB)", "256", "active", "US CENTS/HOUR", "rent_1"},
+			text:     []string{"vol_1", "training-data", "us-central-1", "SIZE (GB)", "256", "active", "US CENTS/HOUR", "ATTACHED MACHINES", "rent_1"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -107,7 +124,11 @@ func TestVolumeOptionsAndList(t *testing.T) {
 			}))
 			defer srv.Close()
 			for _, output := range []string{"text", "json"} {
-				got := runVolume(cmd.NewRootCmd(), strings.NewReader(""), tc.name, "--api-url", srv.URL, "--output", output)
+				args := []string{tc.name, "--api-url", srv.URL}
+				if output == "json" {
+					args = append(args, "--json")
+				}
+				got := runVolume(cmd.NewRootCmd(), strings.NewReader(""), args...)
 				if got.err != nil || got.stderr != "" {
 					t.Fatalf("%s: %+v", output, got)
 				}
@@ -119,6 +140,13 @@ func TestVolumeOptionsAndList(t *testing.T) {
 			}
 			if got := requests.Load(); got != 2 {
 				t.Errorf("sent %d requests; want one per execution", got)
+			}
+			if tc.name == "ls" {
+				got := runVolume(cmd.NewRootCmd(), strings.NewReader(""), "list", "--api-url", srv.URL, "--json")
+				if got.err != nil || got.stderr != "" || requests.Load() != 3 {
+					t.Fatalf("list alias: %+v after %d requests", got, requests.Load())
+				}
+				checkJSON(t, got.stdout, tc.response)
 			}
 		})
 	}
@@ -153,17 +181,17 @@ func TestVolumeMutationsAcknowledgeRequests(t *testing.T) {
 		},
 		{
 			name: "attach", path: volumePath + "/attach",
-			args:     []string{"attach", "vol_1", "--rental", "rent_1"},
+			args:     []string{"attach", "vol_1", "--machine", "rent_1"},
 			body:     `{"storageVolumeId":"vol_1","rentalIds":["rent_1"]}`,
 			response: `{"storageVolumeId":"vol_1","attachedRentalIds":["rent_1"],"message":"Attachment queued"}`,
-			text:     []string{"Attach request accepted", "vol_1", "bare-metal rental", "rent_1", "Attachment queued"},
+			text:     []string{"Attach request accepted", "vol_1", "bare-metal machine", "rent_1", "Attachment queued"},
 		},
 		{
-			name: "terminate", path: volumePath + "/terminate",
-			args:     []string{"terminate", "vol_1", "--yes"},
+			name: "delete", path: volumePath + "/terminate",
+			args:     []string{"delete", "vol_1", "--yes"},
 			body:     `{"storageVolumeId":"vol_1"}`,
 			response: `{"storageVolumeId":"vol_1","message":"Termination queued"}`,
-			text:     []string{"Termination request accepted", "vol_1", "Termination queued"},
+			text:     []string{"Deletion requested", "vol_1", "Termination queued"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -183,8 +211,15 @@ func TestVolumeMutationsAcknowledgeRequests(t *testing.T) {
 			}))
 			defer srv.Close()
 			for _, output := range []string{"text", "json"} {
-				args := append(append([]string{}, tc.args...), "--api-url", srv.URL, "--output", output)
-				got := runVolume(cmd.NewRootCmd(), strings.NewReader(""), args...)
+				args := append(append([]string{}, tc.args...), "--api-url", srv.URL)
+				if output == "json" {
+					args = append(args, "--json")
+				}
+				stdin := &confirmationReader{}
+				got := runVolume(cmd.NewRootCmd(), stdin, args...)
+				if stdin.reads != 0 || strings.Contains(got.stderr, "Continue?") {
+					t.Errorf("unexpected confirmation prompt: %+v, reads=%d", got, stdin.reads)
+				}
 				if got.err != nil {
 					t.Fatalf("%s: %+v", output, got)
 				}
@@ -206,7 +241,7 @@ func TestVolumeMutationsAcknowledgeRequests(t *testing.T) {
 	}
 }
 
-func TestVolumeTerminateHandlesEmptyAcceptance(t *testing.T) {
+func TestVolumeDeleteHandlesEmptyAcceptance(t *testing.T) {
 	volumeConfig(t)
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -215,12 +250,12 @@ func TestVolumeTerminateHandlesEmptyAcceptance(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	defer srv.Close()
-	got := runVolume(cmd.NewRootCmd(), strings.NewReader(""), "terminate", "vol_1", "--yes", "--api-url", srv.URL)
+	got := runVolume(cmd.NewRootCmd(), strings.NewReader(""), "delete", "vol_1", "--yes", "--api-url", srv.URL)
 	if got.err != nil || got.stderr != "" || requests.Load() != 1 {
 		t.Fatalf("got %+v after %d requests", got, requests.Load())
 	}
-	checkText(t, got.stdout, "Termination request accepted", "vol_1", "hb volume list")
-	got = runVolume(cmd.NewRootCmd(), strings.NewReader(""), "terminate", "vol_1", "--yes", "--api-url", srv.URL, "--output", "json")
+	checkText(t, got.stdout, "Deletion requested", "vol_1", "hb volume ls")
+	got = runVolume(cmd.NewRootCmd(), strings.NewReader(""), "delete", "vol_1", "--yes", "--api-url", srv.URL, "--json")
 	if got.err != nil || got.stderr != "" || requests.Load() != 2 {
 		t.Fatalf("got %+v after %d requests", got, requests.Load())
 	}
@@ -248,7 +283,7 @@ func TestVolumeCreateOutcomeUnknownDoesNotRetry(t *testing.T) {
 	}))
 	defer srv.Close()
 	root := cmd.NewRootCmd()
-	args := []string{"create", "--region", "us-central-1", "--size-gb", "256", "--api-url", srv.URL, "--output", "json"}
+	args := []string{"create", "--region", "us-central-1", "--size-gb", "256", "--api-url", srv.URL, "--json"}
 	var previousLabel string
 	for n := int32(1); n <= 2; n++ {
 		got := runVolume(root, strings.NewReader(""), append(args, "--yes")...)
@@ -261,7 +296,7 @@ func TestVolumeCreateOutcomeUnknownDoesNotRetry(t *testing.T) {
 		}
 		previousLabel = label
 		checkText(t, got.stderr, label)
-		checkText(t, got.err.Error(), "may have taken effect", "hb volume list --output json", label, "us-central-1", "missing match is not proof")
+		checkText(t, got.err.Error(), "may have taken effect", "hb volume ls --json", label, "us-central-1", "missing match is not proof")
 	}
 	got := runVolume(root, strings.NewReader("yes\n"), args...)
 	if got.err == nil || !strings.Contains(got.err.Error(), "pass --yes") || requests.Load() != 2 {
@@ -286,12 +321,12 @@ func TestVolumePreparationRejectsUnsafeURLWithoutFetchingOrReading(t *testing.T)
 	defer srv.Close()
 	t.Setenv(config.EnvAPIURL, srv.URL)
 	for _, args := range [][]string{
-		{"options"}, {"list"}, {"create", "--region", "us-central-1", "--size-gb", "256"},
-		{"update", "vol_1", "--size-gb", "512"}, {"attach", "vol_1", "--rental", "rent_1"}, {"terminate", "vol_1"},
+		{"options"}, {"ls"}, {"create", "--region", "us-central-1", "--size-gb", "256"},
+		{"update", "vol_1", "--size-gb", "512"}, {"attach", "vol_1", "--machine", "rent_1"}, {"delete", "vol_1"},
 	} {
 		t.Run(args[0], func(t *testing.T) {
 			stdin := &confirmationReader{}
-			got := runVolume(cmd.NewRootCmd(), stdin, append(args, "--api-url", "http://remote.example.com")...)
+			got := runVolume(cmd.NewRootCmd(), stdin, append(args, "--api-url", "http://remote.example.com", "--json")...)
 			if got.err == nil || !strings.Contains(got.err.Error(), "refusing plaintext") {
 				t.Fatalf("want unsafe URL error before prompting; got %+v", got)
 			}
@@ -315,18 +350,22 @@ func TestVolumePreparationRejectsUnguardedAndInvalidWrites(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"create requires yes in JSON", []string{"create", "--region", "us-central-1", "--size-gb", "256", "--output", "json"}, "pass --yes"},
+		{"create requires yes in JSON", []string{"create", "--region", "us-central-1", "--size-gb", "256", "--json"}, "pass --yes"},
 		{"resize requires yes without a terminal", []string{"update", "vol_1", "--size-gb", "512"}, "pass --yes"},
-		{"terminate requires yes without a terminal", []string{"terminate", "vol_1"}, "pass --yes"},
+		{"resize requires yes in JSON", []string{"update", "vol_1", "--size-gb", "512", "--json"}, "pass --yes"},
+		{"delete requires yes without a terminal", []string{"delete", "vol_1"}, "pass --yes"},
+		{"delete requires yes in JSON", []string{"delete", "vol_1", "--json"}, "pass --yes"},
 		{"create requires region", []string{"create", "--size-gb", "256", "--yes"}, "--region is required"},
 		{"create rejects invalid size step", []string{"create", "--region", "us-central-1", "--size-gb", "257", "--yes"}, "multiple of 256"},
 		{"create rejects invalid label", []string{"create", "--region", "us-central-1", "--size-gb", "256", "--label", "bad/label", "--yes"}, "--label must"},
 		{"no changes", []string{"update", "vol_1", "--yes"}, "specify --size-gb, --label, or both"},
 		{"resize rejects invalid size", []string{"update", "vol_1", "--size-gb", "64001", "--yes"}, "between 256 and 64000"},
 		{"update rejects empty label", []string{"update", "vol_1", "--label", ""}, "--label must"},
-		{"attach requires rental ID", []string{"attach", "vol_1", "--rental", " "}, "--rental requires"},
-		{"terminate requires volume ID", []string{"terminate", " ", "--yes"}, "VOLUME_ID must not be empty"},
-		{"invalid output", []string{"list", "--output", "ndjson"}, "unknown output format"},
+		{"attach requires machine ID", []string{"attach", "vol_1", "--machine", " "}, "--machine requires a bare-metal machine ID"},
+		{"attach rejects old flag", []string{"attach", "vol_1", "--rental", "rent_1"}, "unknown flag: --rental"},
+		{"delete requires volume ID", []string{"delete", " ", "--yes"}, "VOLUME_ID must not be empty"},
+		{"invalid output", []string{"ls", "--output", "ndjson"}, "unknown output format"},
+		{"delete rejects conflicting output flags", []string{"delete", "vol_1", "--yes", "--output", "text", "--json"}, "--json and --output select different output formats"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stdin := &confirmationReader{}
@@ -341,6 +380,50 @@ func TestVolumePreparationRejectsUnguardedAndInvalidWrites(t *testing.T) {
 	}
 }
 
+func TestVolumeYesDoesNotCarryOverAfterInvalidInvocation(t *testing.T) {
+	volumeConfig(t)
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	for _, invocation := range []struct {
+		args      []string
+		argsError string
+	}{
+		{[]string{"create", "--region", "us-central-1", "--size-gb", "256"}, `unknown command "extra"`},
+		{[]string{"update", "vol_1", "--size-gb", "512"}, "accepts 1 arg(s), received 2"},
+		{[]string{"delete", "vol_1"}, "accepts 1 arg(s), received 2"},
+	} {
+		for _, tc := range []struct{ name, extra, want string }{
+			{"flag parse error", "--unknown-flag", "unknown flag"},
+			{"invalid args", "extra", invocation.argsError},
+		} {
+			t.Run(invocation.args[0]+"/"+tc.name, func(t *testing.T) {
+				root := cmd.NewRootCmd()
+				stdin := &confirmationReader{}
+				validArgs := append(append([]string{}, invocation.args...), "--api-url", srv.URL, "--json")
+				got := runVolume(root, stdin, append(validArgs, "--yes", tc.extra)...)
+				if got.err == nil || !strings.Contains(got.err.Error(), tc.want) || got.stdout != "" {
+					t.Fatalf("invalid invocation: %+v, want error containing %q and empty stdout", got, tc.want)
+				}
+				got = runVolume(root, stdin, validArgs...)
+				if got.err == nil || !strings.Contains(got.err.Error(), "pass --yes") || got.stdout != "" {
+					t.Fatalf("retry without --yes: %+v, want confirmation error and empty stdout", got)
+				}
+				if stdin.reads != 0 {
+					t.Errorf("command read stdin %d times", stdin.reads)
+				}
+			})
+		}
+	}
+	if got := requests.Load(); got != 0 {
+		t.Fatalf("requests = %d, want none", got)
+	}
+}
+
 func TestVolumeAPIUnauthorized(t *testing.T) {
 	volumeConfig(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -348,7 +431,7 @@ func TestVolumeAPIUnauthorized(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer srv.Close()
-	got := runVolume(cmd.NewRootCmd(), strings.NewReader(""), "list", "--api-url", srv.URL)
+	got := runVolume(cmd.NewRootCmd(), strings.NewReader(""), "ls", "--api-url", srv.URL)
 	if !hyperbolic.IsUnauthorized(got.err) || got.stdout != "" {
 		t.Fatalf("expected unauthorized API error, got %+v", got)
 	}
