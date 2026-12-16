@@ -21,11 +21,12 @@ func NewComputeCmd() *naja.Command {
 		Short: computeShortDesc,
 		Long:  computeLongDesc,
 		Example: `  hb compute discover h100
+  hb compute rent h100 --wait
   hb compute ls
   hb compute ssh ID`,
 	}
 	command.AddGroup(cmd, "Availability", NewDiscoverCmd())
-	command.AddGroup(cmd, "Manage", newUpCmd(&upCommander{}), NewLsCmd(), NewShowCmd(), NewWaitCmd(), NewTerminateCmd())
+	command.AddGroup(cmd, "Manage", NewRentCmd(), NewLsCmd(), NewShowCmd(), NewWaitCmd(), NewTerminateCmd())
 	command.AddGroup(cmd, "Connect", NewSSHCmd(), NewExecCmd(), NewCpCmd(), NewForwardCmd())
 	return cmd
 }
