@@ -215,4 +215,5 @@ subcommands live in separate files, and simple show/remove operations remain
 standalone functions. Tests can inject command-local state without mutating
 package globals.
 
-[AGENTS.md](AGENTS.md) lists the rules for changing the code.
+See [DESIGN.md](DESIGN.md) for how to add a service or command and
+[AGENTS.md](AGENTS.md) for the rules for changing the code.
