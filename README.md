@@ -132,23 +132,38 @@ With `--json`, each successful poll writes one compact JSON array, including
 
 ## Rent a machine and use it
 
-`hb rent` is short for `hb rentals`. These commands need an API key.
+These commands need an API key.
 
 ```sh
-id=$(hb rent up --gpu h100 --wait)   # rent, then wait until it accepts SSH
-hb rent ls                            # your active rentals
-hb rent exec "$id" -- nvidia-smi      # run a command; hb exits with its status
-hb rent ssh "$id"                     # open a shell
-hb rent forward "$id" 8000            # reach port 8000 on it at localhost:8000
-hb rent cp train.py "$id":            # copy files; -r for directories
-hb rent down "$id"                    # terminate it; asks first, or pass --yes
-hb rent up --gpu h100 --spot          # rent at the spot price instead
+id=$(hb compute up --gpu h100) || exit $?
+hb compute ls                         # list your active machines
+hb compute show "$id"                 # inspect an active or terminated machine
+hb compute wait "$id" --timeout 5m    # wait for SSH on every node
+hb compute exec "$id" -- nvidia-smi   # run a command and return its exit status
+hb compute ssh "$id"                  # open a shell
+hb compute forward "$id" 8000         # reach port 8000 at localhost:8000
+hb compute cp train.py "$id":         # copy files; -r for directories
+hb compute cp -r "$id":checkpoints ./out
+hb compute terminate "$id"            # asks first; use --yes in scripts
 ```
 
-`up` never resubmits a create request. If it can't tell whether the rental
-was created, check `hb rent ls` for its label before running `up` again. A
-rental bills until it ends. The SSH commands use the `ssh` and `scp` on your
-PATH; pass `-i` for a key and `--node` for a node of a multi-node rental.
+`up` never resubmits a create request. If the outcome is unknown, check
+`hb compute ls` for the machine label before trying again.
+
+`ls` (alias `list`) includes pending machines, hourly prices when known and
+scheduled spot interruptions. `show ID` includes connection details or reports
+that the machine has been terminated. `wait ID` prints the ID once every node
+answers with an SSH banner. It does not check your private key. All three
+commands support `--json`.
+
+The connection commands use `ssh` and `scp` on your PATH. Pass `-i` for a
+local private key and `--node` for a node of a multi-node machine (starting
+at zero). Put `hb compute exec` flags before the ID. `hb compute forward ID
+9000:8888` maps localhost port 9000 to port 8888 on the machine until Ctrl+C.
+
+Disconnecting or cancelling a wait does not stop billing. Terminating the
+machine deletes its local disk. Pass `--yes` to terminate noninteractively or
+with `--json`.
 
 ## Network storage volumes
 

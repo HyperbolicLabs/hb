@@ -1,4 +1,4 @@
-// Package sshcmd runs the system ssh and scp against a rental's SSH endpoint.
+// Package sshcmd runs the system ssh and scp against a machine's SSH endpoint.
 package sshcmd
 
 import (
@@ -131,20 +131,22 @@ func Run(ctx context.Context, program string, args []string, in io.Reader, out, 
 	return err
 }
 
-// Ready reports whether ep answers with an SSH banner. A rental is Running
+// Ready reports whether ep answers with an SSH banner. A machine is Running
 // before its SSH server is up.
 func Ready(ctx context.Context, ep hyperbolic.SSHEndpoint) bool {
 	if ValidateEndpoint(ep) != nil {
 		return false
 	}
-	const timeout = 5 * time.Second
-	dialer := net.Dialer{Timeout: timeout}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(ep.Host, strconv.Itoa(ep.Port)))
 	if err != nil {
 		return false
 	}
 	defer func() { _ = conn.Close() }()
-	_ = conn.SetReadDeadline(time.Now().Add(timeout))
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Now()) })
+	defer stop()
 	// RFC 4253 lets a server send other lines before its version line.
 	lines := bufio.NewReader(conn)
 	for range 10 {

@@ -36,19 +36,31 @@ func TestGetAndActive(t *testing.T) {
 	}
 	all, err := Active(ctx, client)
 	if err != nil || len(all) != 1 {
-		t.Fatalf("Active() = %d rentals, %v", len(all), err)
+		t.Fatalf("Active() = %d machines, %v", len(all), err)
 	}
 
 	srv.TerminateExternally(id)
-	if _, err := Get(ctx, client, id); !errors.Is(err, ErrEnded) {
-		t.Errorf("Get(ended) = %v, want ErrEnded", err)
+	if _, err := Get(ctx, client, id); !errors.Is(err, ErrEnded) || !strings.Contains(err.Error(), "machine has ended") {
+		t.Errorf("Get(ended) = %v, want ErrEnded with a machine message", err)
 	}
-	if _, err := Get(ctx, client, "rnt_missing"); err == nil || !strings.Contains(err.Error(), "hb rentals ls") {
-		t.Errorf("Get(missing) = %v", err)
+	const hint = "no machine \"rnt_missing\"; run `hb compute ls` to see your active machines"
+	if _, err := Get(ctx, client, "rnt_missing"); !hyperbolic.IsNotFound(err) || !strings.Contains(err.Error(), hint) {
+		t.Errorf("Get(missing) = %v; want a not-found error with %q", err, hint)
 	}
 	all, err = Active(ctx, client)
 	if err != nil || len(all) != 0 || all == nil {
 		t.Errorf("Active() after ending = %#v, %v; want an empty list", all, err)
+	}
+}
+
+func TestValidateID(t *testing.T) {
+	for _, id := range []string{"", "has space", "has\nnewline"} {
+		if err := ValidateID(id); err == nil || err.Error() != "provide a machine ID from `hb compute ls`" {
+			t.Errorf("ValidateID(%q) = %v; want a machine ID hint", id, err)
+		}
+	}
+	if err := ValidateID("rnt_1"); err != nil {
+		t.Errorf("ValidateID(rnt_1) = %v", err)
 	}
 }
 
@@ -59,8 +71,28 @@ func TestCurrentTermReadsSpot(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := CurrentTerm(term)
-	if err != nil || got.Type != "spot" || got.CostPerHourCents != 1032 {
+	if err != nil || got.Type != "spot" || !got.HasHourlyRate || got.CostPerHourCents != 1032 {
 		t.Fatalf("CurrentTerm() = %+v, %v", got, err)
+	}
+}
+
+func TestCurrentTermDistinguishesMissingRateFromZero(t *testing.T) {
+	for _, tc := range []struct {
+		raw     string
+		hasRate bool
+	}{
+		{`{"termType":"on-demand"}`, false},
+		{`{"termType":"on-demand","costPerHour":null}`, false},
+		{`{"termType":"on-demand","costPerHour":0}`, true},
+	} {
+		var term hyperbolic.RentalTerm
+		if err := json.Unmarshal([]byte(tc.raw), &term); err != nil {
+			t.Fatal(err)
+		}
+		got, err := CurrentTerm(term)
+		if err != nil || got.Type != "on-demand" || got.HasHourlyRate != tc.hasRate {
+			t.Errorf("CurrentTerm(%s) = %+v, %v", tc.raw, got, err)
+		}
 	}
 }
 
@@ -71,7 +103,7 @@ func TestEndpoint(t *testing.T) {
 	id := create(t, srv, client, 8)
 
 	pending, _ := Get(ctx, client, id)
-	if _, err := Endpoint(pending, 0); err == nil || !strings.Contains(err.Error(), "is Pending") {
+	if _, err := Endpoint(pending, 0); err == nil || !strings.Contains(err.Error(), "machine "+id+" is Pending") {
 		t.Errorf("Endpoint(pending) = %v", err)
 	}
 	srv.SetRentalStatus(id, hyperbolic.RentalStatusRunning)

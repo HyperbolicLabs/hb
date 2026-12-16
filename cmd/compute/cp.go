@@ -1,4 +1,4 @@
-package rentals
+package compute
 
 import (
 	"errors"
@@ -9,26 +9,29 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
 )
 
-const cpShortDesc = "Copy files to or from a rental"
+const cpShortDesc = "Copy files to or from a machine"
 
-const cpLongDesc = `Copy files to or from a rental with scp. Write the rental's side as
-<rental-id>:<path>. Pass -r to copy a directory.`
+const cpLongDesc = `Copy files to or from a machine with scp. Write the machine's side as
+ID:PATH. Pass -r to copy a directory.`
 
 type cpCommander struct {
-	conn      conn
+	conn      sshConnection
 	recursive bool
 	id        string
 	src, dst  string
 	upload    bool
 }
 
+// NewCpCmd copies files to or from a machine.
+func NewCpCmd() *naja.Command { return newCpCmd(&cpCommander{}) }
+
 func newCpCmd(cmder *cpCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "cp <src> <dst>",
+		Use:   "cp SRC DST",
 		Short: cpShortDesc,
 		Long:  cpLongDesc,
-		Example: `  hb rentals cp train.py <rental-id>:
-  hb rentals cp -r <rental-id>:checkpoints ./checkpoints`,
+		Example: `  hb compute cp train.py ID:
+  hb compute cp -r ID:checkpoints ./checkpoints`,
 		Args: naja.ExactArgs(2),
 		PreRunE: func(cmd *naja.Command, args []string) error {
 			return cmder.prepare(cmd, args[0], args[1])
@@ -47,7 +50,7 @@ func (c *cpCommander) prepare(cmd *naja.Command, src, dst string) error {
 	dstID, dstPath, dstRemote := splitRemote(dst)
 	switch {
 	case srcRemote == dstRemote:
-		return errors.New("one of <src> and <dst> must be <rental-id>:<path> and the other a local path")
+		return errors.New("one of <src> and <dst> must be <machine-id>:<path> and the other a local path")
 	case srcRemote:
 		c.id, c.src, c.dst, c.upload = srcID, srcPath, dst, false
 	default:
@@ -72,7 +75,7 @@ func (c *cpCommander) run(cmd *naja.Command) error {
 	return c.conn.run(cmd, sshcmd.SCP(ep, opts, c.recursive, src, dst))
 }
 
-// splitRemote reads <rental-id>:<path>. Like scp, a colon after a slash is
+// splitRemote reads <machine-id>:<path>. Like scp, a colon after a slash is
 // part of a local path, so ./a:b stays local.
 func splitRemote(arg string) (id, path string, remote bool) {
 	id, path, found := strings.Cut(arg, ":")

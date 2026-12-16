@@ -1,4 +1,4 @@
-package rentals
+package compute
 
 import (
 	"cmp"
@@ -18,6 +18,7 @@ import (
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/rental"
 	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
@@ -28,15 +29,10 @@ const upShortDesc = "Rent a GPU machine, on demand or on spot, and optionally wa
 
 const upLongDesc = `Rent the cheapest available GPU machine that matches the flags, and print
 its id. --spot rents at the spot price. --wait waits until SSH answers; the
-rental bills until hb rentals down, even if waiting stops.`
+machine bills until hb compute terminate, even if waiting stops.`
 
 // TODO: use hyperbolic.TermTypeSpot once hyperbolic-go#34 is released.
 const termTypeSpot hyperbolic.TermType = "spot"
-
-const (
-	defaultWaitTimeout  = 15 * time.Minute
-	defaultPollInterval = 5 * time.Second
-)
 
 type upCommander struct {
 	session    session
@@ -69,9 +65,9 @@ func newUpCmd(cmder *upCommander) *naja.Command {
 		Use:   "up",
 		Short: upShortDesc,
 		Long:  upLongDesc,
-		Example: `  hb rentals up --gpu h100 --wait
-  hb rentals up --gpu h100 --count 8 --region us-central-1 --label training
-  id=$(hb rentals up --gpu h100 --ssh-key ~/.ssh/id_ed25519.pub --wait)`,
+		Example: `  hb compute up --gpu h100 --wait
+  hb compute up --gpu h100 --count 8 --region us-central-1 --label training
+  id=$(hb compute up --gpu h100 --ssh-key ~/.ssh/id_ed25519.pub --wait)`,
 		Args: naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
@@ -148,7 +144,7 @@ func (c *upCommander) run(cmd *naja.Command) error {
 	}
 
 	c.session.say(errw, ui.Muted, fmt.Sprintf("Renting %s in %s for %s %s, labelled %s.",
-		em(fmt.Sprintf("%dx %s", c.count, option.GPUType)), option.Region, em(dollars(c.price(option))+"/hr"), c.term(), c.label))
+		emphasize(fmt.Sprintf("%dx %s", c.count, option.GPUType)), option.Region, emphasize(dollars(c.price(option))+"/hr"), c.term(), c.label))
 	if c.spot {
 		notice := "with no fixed notice"
 		if n := option.SpotNoticeSeconds; n != nil {
@@ -161,9 +157,9 @@ func (c *upCommander) run(cmd *naja.Command) error {
 	if hyperbolic.IsOutcomeUnknown(err) {
 		found, ok := c.recoverByLabel(ctx, started)
 		if !ok {
-			return fmt.Errorf("could not tell whether the rental was created: %w; run `hb rentals ls` and look for label %s before trying again", err, c.label)
+			return fmt.Errorf("could not tell whether the rental was created: %w; run `hb compute ls` and look for label %s before trying again", err, c.label)
 		}
-		c.session.say(errw, ui.Warn, fmt.Sprintf("The request failed partway, but rental %s was created.", em(found.RentalID)))
+		c.session.say(errw, ui.Warn, fmt.Sprintf("The request failed partway, but rental %s was created.", emphasize(found.RentalID)))
 		id, created = found.RentalID, nil
 	} else if c.spot && hyperbolic.HasCode(err, "SPOT_RENTAL_UNAVAILABLE") {
 		return fmt.Errorf("spot rental refused; run `hb compute discover %s --spot` to check capacity: %w", c.gpu, err)
@@ -172,25 +168,25 @@ func (c *upCommander) run(cmd *naja.Command) error {
 	}
 
 	if !c.wait {
-		c.session.say(errw, ui.Good, fmt.Sprintf("Rental %s is starting. Check it with %s.", em(id), em("hb rentals ls")))
+		c.session.say(errw, ui.Good, fmt.Sprintf("Rental %s is starting. Check it with %s.", emphasize(id), emphasize("hb compute ls")))
 		if c.json && created != nil {
-			return printJSON(out, created)
+			return command.WriteJSON(cmd, created)
 		}
 		if c.json {
-			return printJSON(out, map[string]string{"rentalId": id})
+			return command.WriteJSON(cmd, map[string]string{"rentalId": id})
 		}
-		return println(out, id)
+		return printLine(out, id)
 	}
 
 	r, err := c.waitReady(ctx, errw, id)
 	if err != nil {
 		return err
 	}
-	c.session.say(errw, ui.Good, fmt.Sprintf("Rental %s accepts SSH. Connect with %s.", em(id), em("hb rentals ssh "+id)))
+	c.session.say(errw, ui.Good, fmt.Sprintf("Rental %s accepts SSH. Connect with %s.", emphasize(id), emphasize("hb compute ssh "+id)))
 	if c.json {
-		return printJSON(out, r)
+		return command.WriteJSON(cmd, r)
 	}
-	return println(out, id)
+	return printLine(out, id)
 }
 
 func (c *upCommander) choose(ctx context.Context) (rentaloptions.RentalOption, error) {
@@ -338,7 +334,7 @@ func (c *upCommander) recoverByLabel(ctx context.Context, started time.Time) (hy
 func (c *upCommander) waitReady(parent context.Context, errw io.Writer, id string) (hyperbolic.RentalWithStatus, error) {
 	ctx, cancel := context.WithTimeout(parent, c.timeout)
 	defer cancel()
-	stillRunning := fmt.Sprintf("it is still running and billing; check it with `hb rentals ls`, or terminate it with `hb rentals down %s`", id)
+	stillRunning := fmt.Sprintf("it is still running and billing; check it with `hb compute ls`, or terminate it with `hb compute terminate %s`", id)
 
 	var last hyperbolic.RentalStatus
 	for {

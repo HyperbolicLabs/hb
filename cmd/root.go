@@ -7,7 +7,6 @@ import (
 
 	"github.com/HyperbolicLabs/hb/cmd/account"
 	"github.com/HyperbolicLabs/hb/cmd/compute"
-	"github.com/HyperbolicLabs/hb/cmd/rentals"
 	"github.com/HyperbolicLabs/hb/cmd/sshkey"
 	"github.com/HyperbolicLabs/hb/cmd/version"
 	"github.com/HyperbolicLabs/hb/cmd/volume"
@@ -41,7 +40,6 @@ Environment:
 	root.AddCommand(
 		account.NewAccountCmd(),
 		compute.NewComputeCmd(),
-		rentals.NewRentalsCmd(),
 		sshkey.NewSSHKeyCmd(),
 		version.NewVersionCmd(),
 		volume.NewVolumeCmd(),

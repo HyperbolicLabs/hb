@@ -1,4 +1,4 @@
-package rentals
+package compute
 
 import (
 	"bytes"
@@ -79,7 +79,7 @@ func recordTerms(t *testing.T, srv *hyperbolictest.Server) func() []string {
 }
 
 func TestUpSpotRentsTheCheapestSpotOption(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	srv.SetRentalOptions(
 		hyperbolictest.VirtualMachineOption(hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 200, Region: "us-central-1", GPUType: "h100", GPUCount: 1}),
 		spotOption(t, hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 250, Region: "us-east-1", GPUType: "h100", GPUCount: 1}, 90, 0, true),
@@ -87,7 +87,7 @@ func TestUpSpotRentsTheCheapestSpotOption(t *testing.T) {
 	)
 	terms := recordTerms(t, srv)
 
-	got := run(context.Background(), fastUp(), "--gpu", "h100", "--spot")
+	got := runCompute(context.Background(), fastUp(), "--gpu", "h100", "--spot")
 	if got.err != nil {
 		t.Fatalf("up --spot = %v; stderr %s", got.err, got.stderr)
 	}
@@ -105,9 +105,9 @@ func TestUpSpotRentsTheCheapestSpotOption(t *testing.T) {
 }
 
 func TestUpWithoutSpotSendsOnDemand(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	terms := recordTerms(t, srv)
-	if got := run(context.Background(), fastUp(), "--gpu", "h100"); got.err != nil {
+	if got := runCompute(context.Background(), fastUp(), "--gpu", "h100"); got.err != nil {
 		t.Fatal(got.err)
 	}
 	if got := terms(); len(got) != 1 || got[0] != string(hyperbolic.TermTypeOnDemand) {
@@ -116,8 +116,8 @@ func TestUpWithoutSpotSendsOnDemand(t *testing.T) {
 }
 
 func TestUpSpotWithNoCapacityRentsNothing(t *testing.T) {
-	srv := newServer(t)
-	got := run(context.Background(), fastUp(), "--gpu", "h100", "--spot")
+	srv := newRentalServer(t)
+	got := runCompute(context.Background(), fastUp(), "--gpu", "h100", "--spot")
 	if got.err == nil || !strings.Contains(got.err.Error(), "is available on spot") {
 		t.Fatalf("up --spot = %v", got.err)
 	}
@@ -127,10 +127,10 @@ func TestUpSpotWithNoCapacityRentsNothing(t *testing.T) {
 }
 
 func TestUpSpotExplainsARefusal(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	srv.SetRentalOptions(spotOption(t, hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 300, Region: "us-central-1", GPUType: "h100", GPUCount: 1}, 150, 4, false))
 	srv.InjectFault(hyperbolictest.Fault{Method: http.MethodPost, Path: hyperbolictest.PathRentals, Status: http.StatusBadRequest, Code: "SPOT_RENTAL_UNAVAILABLE"})
-	got := run(context.Background(), fastUp(), "--gpu", "h100", "--spot")
+	got := runCompute(context.Background(), fastUp(), "--gpu", "h100", "--spot")
 	if got.err == nil || !strings.Contains(got.err.Error(), "spot rental refused") {
 		t.Fatalf("up --spot = %v", got.err)
 	}
