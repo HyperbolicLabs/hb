@@ -178,8 +178,8 @@ func TestPreparationRejectsBadConfigWithoutRequests(t *testing.T) {
 			fakeSSH(t)
 			t.Setenv(config.EnvAPIKey, "")
 			got := run(context.Background(), tc.new(), tc.args...)
-			if got.err == nil || !strings.Contains(got.err.Error(), "hb key set") {
-				t.Fatalf("error = %v, want a pointer to hb key set", got.err)
+			if got.err == nil || !strings.Contains(got.err.Error(), "hb account key set") {
+				t.Fatalf("error = %v, want a pointer to hb account key set", got.err)
 			}
 			if requests(srv) != 0 {
 				t.Fatalf("sent %d requests without a key", requests(srv))
@@ -192,7 +192,7 @@ func TestRejectedKeyIsExplained(t *testing.T) {
 	newServer(t)
 	t.Setenv(config.EnvAPIKey, "sk_wrong")
 	got := run(context.Background(), newLsCmd(&lsCommander{}))
-	if got.err == nil || !strings.Contains(got.err.Error(), "run `hb key`") {
+	if got.err == nil || !strings.Contains(got.err.Error(), "run `hb account key`") {
 		t.Fatalf("error = %v", got.err)
 	}
 }

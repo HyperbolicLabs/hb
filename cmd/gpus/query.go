@@ -94,7 +94,7 @@ func (q *query) fetch(ctx context.Context) ([]rentaloptions.RentalOption, error)
 	load := func(ctx context.Context) (err error) {
 		options, err = rentaloptions.List(ctx, q.client)
 		if q.hasKey && hyperbolic.IsUnauthorized(err) {
-			return fmt.Errorf("API rejected the API key (HTTP %d); run `hb key` to see which key is in use: %w", hyperbolic.StatusCode(err), err)
+			return fmt.Errorf("API rejected the API key (HTTP %d); run `hb account key` to see which key is in use: %w", hyperbolic.StatusCode(err), err)
 		}
 		return err
 	}

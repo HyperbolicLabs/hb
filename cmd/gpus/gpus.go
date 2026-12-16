@@ -11,14 +11,14 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
-const keyHint = "run `hb key set`, or set HYPERBOLIC_API_KEY"
+const keyHint = "run `hb account key set`, or set HYPERBOLIC_API_KEY"
 
 const gpusShortDesc = "Show GPU configurations available to rent, with prices"
 
 const gpusLongDesc = `Show GPU configurations available to rent, with prices.
 
-This needs no API key. Save one with hb key set to see spot prices and
-spot capacity, if the account has spot rentals.
+This needs no API key. Use hb account key set to see spot prices
+and spot capacity if your account has spot rentals.
 
 The table shows one row per GPU model, region, and machine type. It lists
 the largest rentable size and price per GPU-hour for each term separately.

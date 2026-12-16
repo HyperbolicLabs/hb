@@ -1,13 +1,16 @@
-// Package account holds read-only commands for the authenticated account.
+// Package account manages the local API key and inspects the authenticated account.
 package account
 
-import "github.com/naja-go/naja"
+import (
+	"github.com/naja-go/naja"
 
-const accountShortDesc = "Inspect your Hyperbolic account"
+	"github.com/HyperbolicLabs/hb/cmd/key"
+)
 
-const accountLongDesc = `Inspect the identity, balance and API key metadata for the authenticated account.
+const accountShortDesc = "Set an API key, check your identity and balance, or list account keys"
 
-Use hb key to manage the local credential instead.`
+const accountLongDesc = `Save an API key with hb account key set, or set HYPERBOLIC_API_KEY.
+Removing a saved key does not revoke it on Hyperbolic.`
 
 // NewAccountCmd creates the account command. Run bare, it prints help.
 func NewAccountCmd() *naja.Command {
@@ -18,6 +21,13 @@ func NewAccountCmd() *naja.Command {
 		Args:  naja.NoArgs,
 		RunE:  func(cmd *naja.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(NewWhoamiCmd(), NewBalanceCmd(), NewAPIKeysCmd())
+	cmd.AddGroup(&naja.Group{ID: "local", Title: "On this computer:"}, &naja.Group{ID: "remote", Title: "On Hyperbolic:"})
+	local := key.NewKeyCmd()
+	local.GroupID = "local"
+	cmd.AddCommand(local)
+	for _, sub := range []*naja.Command{NewWhoamiCmd(), NewBalanceCmd(), NewAPIKeysCmd()} {
+		sub.GroupID = "remote"
+		cmd.AddCommand(sub)
+	}
 	return cmd
 }

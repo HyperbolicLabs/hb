@@ -173,6 +173,22 @@ func TestPreparationRejectsUnsafeURLWithoutFetching(t *testing.T) {
 	}
 }
 
+func TestLocalKey(t *testing.T) {
+	url, requests := newAccountFixture(t, "", "")
+	t.Setenv(config.EnvAPIURL, url)
+	t.Setenv(config.EnvAPIKey, "sk-local-1234")
+	if out := accountOutput(t, "key"); !strings.Contains(out, "...1234 from HYPERBOLIC_API_KEY") || strings.Contains(out, "sk-local") {
+		t.Errorf("key = %q", out)
+	}
+	_, _, err := runAccount(t, "key", "set", "--api-url", "http://remote.example.com")
+	if err == nil || !strings.Contains(err.Error(), "refusing plaintext") {
+		t.Fatalf("key set error = %v; want unsafe URL rejection before reading stdin", err)
+	}
+	if n := requests.Load(); n != 0 {
+		t.Errorf("requests = %d; want none", n)
+	}
+}
+
 func TestPreparationRequiresKeyAndValidOutput(t *testing.T) {
 	url, requests := newAccountFixture(t, "", "")
 	t.Setenv(config.EnvAPIKey, "")
@@ -183,7 +199,7 @@ func TestPreparationRequiresKeyAndValidOutput(t *testing.T) {
 				t.Errorf("invalid output format: error = %v, stdout = %q", err, out)
 			}
 			out, _, err = runAccount(t, subcommand, "--api-url", url)
-			if err == nil || !strings.Contains(err.Error(), "hb key set") || !strings.Contains(err.Error(), "HYPERBOLIC_API_KEY") || out != "" {
+			if err == nil || !strings.Contains(err.Error(), "hb account key set") || !strings.Contains(err.Error(), "HYPERBOLIC_API_KEY") || out != "" {
 				t.Errorf("missing credential: error = %v, stdout = %q", err, out)
 			}
 			if n := requests.Load(); n != 0 {

@@ -33,8 +33,8 @@ func newSetCmd() *naja.Command {
 		Use:   "set",
 		Short: setShortDesc,
 		Long:  setLongDesc,
-		Example: `  hb key set
-  pbpaste | hb key set`,
+		Example: `  hb account key set
+  pbpaste | hb account key set`,
 		Args: naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
