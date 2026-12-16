@@ -1,6 +1,8 @@
-# `hb`
+<img width="640" height="320" alt="hb-banner" src="https://github.com/user-attachments/assets/639e8ebf-bea7-4756-9c28-1ad6b3311ee7" />
 
-_**The Hyperbolic CLI**_
+---
+
+`hb` - _**The Hyperbolic CLI**_
 
 A command-line client for the public Hyperbolic API. It shows what is
 available to rent, rents GPU machines, reaches them over SSH, and terminates
