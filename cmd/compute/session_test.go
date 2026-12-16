@@ -15,7 +15,7 @@ func TestComputeCommandsRejectBadConfigBeforeDoingWork(t *testing.T) {
 		new  func() *naja.Command
 		args []string
 	}{
-		{"up", fastUp, []string{"--gpu", "h100"}},
+		{"rent", NewRentCmd, []string{"h100", "--yes"}},
 		{"ls", NewLsCmd, nil},
 		{"show", NewShowCmd, []string{"rnt_x"}},
 		{"wait", NewWaitCmd, []string{"rnt_x"}},

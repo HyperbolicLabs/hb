@@ -37,9 +37,11 @@ func completeCompute(t *testing.T, args ...string) string {
 }
 
 func TestMachineTypeCompletion(t *testing.T) {
-	out := completeCompute(t, "discover", "--type", "")
-	if !strings.Contains(out, "vm\n") || !strings.Contains(out, "bare-metal\n") {
-		t.Errorf("discover --type: got %q", out)
+	for _, verb := range []string{"discover", "rent"} {
+		out := completeCompute(t, verb, "--type", "")
+		if !strings.Contains(out, "vm\n") || !strings.Contains(out, "bare-metal\n") {
+			t.Errorf("%s --type: got %q", verb, out)
+		}
 	}
 }
 

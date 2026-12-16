@@ -132,10 +132,15 @@ With `--json`, each successful poll writes one compact JSON array, including
 
 ## Rent a machine and use it
 
-These commands need an API key.
+`hb compute rent MODEL` selects the cheapest offer for the exact GPU model
+(ignoring case). The default is one on-demand GPU in a virtual machine. Use
+`--count` to select a size, `--region` to choose a region, `--type bare-metal`
+for a dedicated server or `--spot` for interruptible capacity. The preview
+shows the current hourly price for the whole machine, not a price lock.
 
 ```sh
-id=$(hb compute up --gpu h100) || exit $?
+hb compute discover h100 --count 1 --type vm
+id=$(hb compute rent h100 --ssh-key ~/.ssh/id_ed25519.pub) || exit $?
 hb compute ls                         # list your active machines
 hb compute show "$id"                 # inspect an active or terminated machine
 hb compute wait "$id" --timeout 5m    # wait for SSH on every node
@@ -147,8 +152,19 @@ hb compute cp -r "$id":checkpoints ./out
 hb compute terminate "$id"            # asks first; use --yes in scripts
 ```
 
-`up` never resubmits a create request. If the outcome is unknown, check
-`hb compute ls` for the machine label before trying again.
+Renting requires an API key. If you have one saved SSH key, `rent` uses it.
+Choose among several with `--ssh-key-id` and the ID from `hb ssh-key ls`, or
+supply a public key file with `--ssh-key`. Review the key and price before
+confirming. If needed, hb saves the public key after confirmation, before
+requesting a machine. Pass `--yes` in scripts and with `--json`.
+
+`rent` prints the machine ID on stdout. With `--wait`, it reports the ID on
+stderr immediately and writes stdout only once SSH is ready. To keep the ID
+on timeout, capture it first and run `hb compute wait "$id"` separately.
+
+`rent` never resubmits a create request. If the outcome is unknown (exit 3),
+check `hb compute ls` on the same API for the label and region before trying
+again. Labels need not be unique. A missing match does not prove failure.
 
 `ls` (alias `list`) includes pending machines, hourly prices when known and
 scheduled spot interruptions. `show ID` includes connection details or reports
