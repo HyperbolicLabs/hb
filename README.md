@@ -1,4 +1,6 @@
+<div align="center">
 <img width="640" height="320" alt="hb-banner" src="https://github.com/user-attachments/assets/639e8ebf-bea7-4756-9c28-1ad6b3311ee7" />
+</div>
 
 ---
 
