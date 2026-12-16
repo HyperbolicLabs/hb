@@ -24,6 +24,8 @@ func NewComputeCmd() *naja.Command {
   hb compute rent h100 --wait
   hb compute ls
   hb compute ssh ID`,
+		Args: naja.NoArgs,
+		RunE: func(cmd *naja.Command, _ []string) error { return cmd.Help() },
 	}
 	command.AddGroup(cmd, "Availability", NewDiscoverCmd())
 	command.AddGroup(cmd, "Manage", NewRentCmd(), NewLsCmd(), NewShowCmd(), NewWaitCmd(), NewTerminateCmd())
