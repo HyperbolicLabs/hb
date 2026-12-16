@@ -1,6 +1,6 @@
 module github.com/HyperbolicLabs/hb
 
-go 1.27.3
+go 1.27.5
 
 require (
 	charm.land/bubbletea/v2 v2.4.1
