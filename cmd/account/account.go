@@ -4,7 +4,7 @@ package account
 import (
 	"github.com/naja-go/naja"
 
-	"github.com/HyperbolicLabs/hb/cmd/key"
+	"github.com/HyperbolicLabs/hb/cmd/account/key"
 )
 
 const accountShortDesc = "Set an API key, check your identity and balance, or list account keys"
