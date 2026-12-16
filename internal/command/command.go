@@ -18,24 +18,37 @@ import (
 
 // API holds the shared flags and resolved client for one command execution.
 type API struct {
+	Output
 	baseURL string
-	output  string
 
 	URL    string
 	Client *hyperbolic.Client
 }
 
-// AddFlags registers --api-url and --output.
+// AddFlags registers --api-url and --json, with --output for compatibility.
 func (a *API) AddFlags(cmd *naja.Command) {
 	config.AddAPIURLFlag(cmd, &a.baseURL)
-	cmd.Flags().NewVar(&a.output, "output", "text", "output format (text or json)")
+	a.Output.AddFlags(cmd)
+}
+
+// Output controls the format of a data command's result.
+type Output struct {
+	jsonFlag   bool
+	outputFlag string
+	json       bool
+}
+
+// AddFlags registers --json and the hidden --output spelling.
+func (a *Output) AddFlags(cmd *naja.Command) {
+	cmd.Flags().NewVar(&a.jsonFlag, "json", false, "print the result as JSON")
+	cmd.Flags().NewVar(&a.outputFlag, "output", "text", "output format (text or json)").Hidden = true
 }
 
 // Prepare validates output and the endpoint before loading credentials.
 func (a *API) Prepare(cmd *naja.Command) error {
 	a.URL, a.Client = "", nil
-	if a.output != "text" && a.output != "json" {
-		return fmt.Errorf("unknown output format %q; use text or json", a.output)
+	if err := a.Output.Prepare(cmd); err != nil {
+		return err
 	}
 	baseURL, err := config.ResolveAPIURL(cmd, a.baseURL)
 	if err != nil {
@@ -59,8 +72,28 @@ func (a *API) Prepare(cmd *naja.Command) error {
 	return nil
 }
 
+// Prepare resolves the output requested for this invocation.
+func (a *Output) Prepare(cmd *naja.Command) error {
+	a.json = false
+	jsonFlag, outputFlag := cmd.Flags().Lookup("json"), cmd.Flags().Lookup("output")
+	jsonSet, outputSet := jsonFlag.Changed, outputFlag.Changed
+	json, output := a.jsonFlag, a.outputFlag
+	// Naja keeps the parsed values between executions.
+	a.jsonFlag, a.outputFlag = false, "text"
+	jsonFlag.Changed, outputFlag.Changed = false, false
+
+	if output != "text" && output != "json" {
+		return fmt.Errorf("unknown output format %q; use text or json", output)
+	}
+	if jsonSet && outputSet && json != (output == "json") {
+		return errors.New("--json and --output select different output formats")
+	}
+	a.json = json || output == "json"
+	return nil
+}
+
 // JSON reports whether the user selected machine-readable output.
-func (a *API) JSON() bool { return a.output == "json" }
+func (a *Output) JSON() bool { return a.json }
 
 // WriteJSON writes one JSON value on stdout.
 func WriteJSON(cmd *naja.Command, result any) error {
@@ -88,6 +121,11 @@ func MutationError(action string, err error, reconcile string) error {
 // AddYesFlag registers the explicit acknowledgement for a guarded write.
 func AddYesFlag(cmd *naja.Command, yes *bool) {
 	cmd.Flags().NewVar(yes, "yes", false, "confirm without prompting")
+	// Parsing can fail after --yes was set, before prepare can consume it.
+	cmd.SetFlagErrorFunc(func(_ *naja.Command, err error) error {
+		*yes = false
+		return err
+	})
 }
 
 // CheckConfirmation rejects noninteractive writes before a command does work.

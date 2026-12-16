@@ -7,7 +7,7 @@ import (
 	"github.com/HyperbolicLabs/hb/cmd/account/key"
 )
 
-const accountShortDesc = "Set an API key, check your identity and balance, or list account keys"
+const accountShortDesc = "Set an API key, check identity or balance, list keys"
 
 const accountLongDesc = `Save an API key with hb account key set, or set HYPERBOLIC_API_KEY.
 Removing a saved key does not revoke it on Hyperbolic.`

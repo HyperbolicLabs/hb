@@ -11,7 +11,7 @@ import (
 )
 
 const sshKeyShortDesc = "Manage account SSH public keys"
-const sshKeyLongDesc = `Manage the SSH public keys saved to your Hyperbolic account and authorized on rentals.
+const sshKeyLongDesc = `Manage the SSH public keys saved to your Hyperbolic account and authorized on machines.
 This does not change the API key used by hb.`
 
 // NewSSHKeyCmd creates the SSH public key command group.
@@ -20,12 +20,14 @@ func NewSSHKeyCmd() *naja.Command {
 		Use:   "ssh-key",
 		Short: sshKeyShortDesc,
 		Long:  sshKeyLongDesc,
-		Args:  naja.NoArgs,
+		Example: `  hb ssh-key ls --json
+  hb ssh-key add ~/.ssh/id_ed25519.pub --name laptop`,
+		Args: naja.NoArgs,
 		RunE: func(cmd *naja.Command, _ []string) error {
 			return cmd.Help()
 		},
 	}
-	cmd.AddCommand(newListCmd(&listCommander{}), newAddCmd(&addCommander{}), newRenameCmd(&renameCommander{}),
+	cmd.AddCommand(NewLsCmd(), newAddCmd(&addCommander{}), newRenameCmd(&renameCommander{}),
 		newRemoveCmd(&removeCommander{}), newAttachCmd(&attachCommander{}), newDetachCmd(&detachCommander{}))
 	return cmd
 }
@@ -34,7 +36,7 @@ func parseKeyID(raw string) (int, error) {
 	const maxKeyID = 1<<53 - 1 // largest ID accepted by the API
 	id, err := strconv.Atoi(raw)
 	if err != nil || id <= 0 || int64(id) > maxKeyID {
-		return 0, errors.New("KEY_ID must be a positive integer from `hb ssh-key list`")
+		return 0, errors.New("KEY_ID must be a positive integer from `hb ssh-key ls`")
 	}
 	return id, nil
 }
@@ -49,9 +51,9 @@ func validateName(name string) error {
 	return nil
 }
 
-func validateRentalID(id string) error {
+func validateMachineID(id string) error {
 	if strings.TrimSpace(id) == "" {
-		return errors.New("--rental requires a rental ID")
+		return errors.New("--machine requires a machine ID")
 	}
 	return nil
 }

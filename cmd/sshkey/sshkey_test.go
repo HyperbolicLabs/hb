@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/HyperbolicLabs/hyperbolic-go/hyperbolictest"
+	"github.com/naja-go/naja"
 
 	"github.com/HyperbolicLabs/hb/cmd"
 )
@@ -32,9 +33,13 @@ func (r *unreadInput) Read([]byte) (int, error) {
 
 func run(t *testing.T, args ...string) commandResult {
 	t.Helper()
+	return runSSHKey(t, cmd.NewRootCmd(), args...)
+}
+
+func runSSHKey(t *testing.T, root *naja.Command, args ...string) commandResult {
+	t.Helper()
 	var stdout, stderr bytes.Buffer
 	in := &unreadInput{}
-	root := cmd.NewRootCmd()
 	root.SetArgs(append([]string{"ssh-key"}, args...))
 	root.SetIn(in)
 	root.SetOut(&stdout)
@@ -102,7 +107,7 @@ func TestBareSSHKeyShowsHelp(t *testing.T) {
 	setConfig(t, "")
 	result := run(t)
 	requireSuccess(t, result)
-	for _, text := range []string{"hb ssh-key", "list", "add", "rename", "remove", "attach", "detach"} {
+	for _, text := range []string{"hb ssh-key", "hb ssh-key ls --json", "add", "rename", "remove", "attach", "detach"} {
 		if !strings.Contains(result.out, text) {
 			t.Errorf("help %q does not contain %q", result.out, text)
 		}
@@ -114,16 +119,16 @@ func TestSSHKeyRejectsUnsafeURLBeforeInputOrRequest(t *testing.T) {
 	srv, requests := unexpectedRequestServer(t)
 	t.Setenv("HYPERBOLIC_API_URL", srv.URL)
 	for _, args := range [][]string{
-		{"list"},
-		{"list", "--rental", "rnt_test"},
+		{"ls"},
+		{"ls", "--machine", "rnt_test"},
 		{"add", filepath.Join(t.TempDir(), "nonexistent.pub")},
 		{"rename", "42", "--name", "laptop"},
 		{"remove", "42"},
-		{"attach", "42", "--rental", "rnt_test"},
-		{"detach", "42", "--rental", "rnt_test"},
+		{"attach", "42", "--machine", "rnt_test"},
+		{"detach", "42", "--machine", "rnt_test"},
 	} {
 		t.Run(strings.Join(args[:min(len(args), 2)], " "), func(t *testing.T) {
-			requireFailure(t, run(t, append(args, "--api-url", "http://remote.example.com")...), "refusing plaintext")
+			requireFailure(t, run(t, append(args, "--api-url", "http://remote.example.com", "--json")...), "refusing plaintext")
 		})
 	}
 	if got := requests.Load(); got != 0 {
@@ -138,15 +143,18 @@ func TestSSHKeyValidatesFlagsBeforeRequest(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"list", "--rental", " "}, "--rental"},
-		{[]string{"list", "--output", "yaml"}, "unknown output format"},
+		{[]string{"ls", "--machine", " "}, "--machine requires a machine ID"},
+		{[]string{"ls", "--rental", "rnt_test"}, "unknown flag: --rental"},
+		{[]string{"ls", "--output", "yaml"}, "unknown output format"},
 		{[]string{"add", "missing.pub", "--name", " "}, "--name"},
 		{[]string{"rename", "42"}, "--name"},
 		{[]string{"rename", "0", "--name", "laptop"}, "KEY_ID"},
 		{[]string{"rename", "42", "--name", strings.Repeat("a", 256)}, "255"},
 		{[]string{"remove", "9007199254740992", "--yes"}, "KEY_ID"},
-		{[]string{"attach", "42"}, "--rental"},
-		{[]string{"detach", "invalid", "--rental", "rnt_test", "--yes"}, "KEY_ID"},
+		{[]string{"attach", "42"}, "--machine requires a machine ID"},
+		{[]string{"attach", "42", "--rental", "rnt_test"}, "unknown flag: --rental"},
+		{[]string{"detach", "42", "--rental", "rnt_test", "--yes"}, "unknown flag: --rental"},
+		{[]string{"detach", "invalid", "--machine", "rnt_test", "--yes"}, "KEY_ID must be a positive integer from `hb ssh-key ls`"},
 	} {
 		t.Run(strings.Join(tc.args[:min(len(tc.args), 2)], " "), func(t *testing.T) {
 			requireFailure(t, run(t, append(tc.args, "--api-url", srv.URL)...), tc.want)
@@ -154,14 +162,36 @@ func TestSSHKeyValidatesFlagsBeforeRequest(t *testing.T) {
 	}
 }
 
-func TestSSHKeyGuardedWritesRequireYesWithoutTerminal(t *testing.T) {
+func TestSSHKeyGuardedWritesRequireYesInJSONOrWithoutTerminal(t *testing.T) {
 	setConfig(t, hyperbolictest.DefaultAPIKey)
 	srv, _ := unexpectedRequestServer(t)
-	for _, args := range [][]string{{"remove", "42"}, {"detach", "42", "--rental", "rnt_test"}} {
+	for _, args := range [][]string{{"remove", "42"}, {"detach", "42", "--machine", "rnt_test"}} {
 		t.Run(args[0], func(t *testing.T) {
-			for _, output := range []string{"text", "json"} {
-				requireFailure(t, run(t, append(args, "--api-url", srv.URL, "--output", output)...), "pass --yes")
+			for _, flags := range [][]string{nil, {"--json"}, {"--output", "json"}} {
+				invocation := append(append([]string{}, args...), "--api-url", srv.URL)
+				requireFailure(t, run(t, append(invocation, flags...)...), "pass --yes")
 			}
+			root := cmd.NewRootCmd()
+			requireFailure(t, runSSHKey(t, root, append(args, "--api-url", "http://remote.example.com", "--json", "--yes")...), "refusing plaintext")
+			requireFailure(t, runSSHKey(t, root, append(args, "--api-url", srv.URL, "--json")...), "pass --yes")
 		})
+	}
+}
+
+func TestSSHKeyYesDoesNotCarryOverAfterInvalidInvocation(t *testing.T) {
+	setConfig(t, hyperbolictest.DefaultAPIKey)
+	srv, _ := unexpectedRequestServer(t)
+	for _, args := range [][]string{{"remove", "42"}, {"detach", "42", "--machine", "rnt_test"}} {
+		for _, tc := range []struct{ name, extra, want string }{
+			{"flag parse error", "--unknown-flag", "unknown flag"},
+			{"invalid args", "extra", "accepts 1 arg(s), received 2"},
+		} {
+			t.Run(args[0]+"/"+tc.name, func(t *testing.T) {
+				root := cmd.NewRootCmd()
+				validArgs := append(append([]string{}, args...), "--api-url", srv.URL, "--json")
+				requireFailure(t, runSSHKey(t, root, append(validArgs, "--yes", tc.extra)...), tc.want)
+				requireFailure(t, runSSHKey(t, root, validArgs...), "pass --yes")
+			})
+		}
 	}
 }

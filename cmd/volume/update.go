@@ -12,8 +12,9 @@ import (
 const updateShortDesc = "Request a change to a volume's size or label"
 const updateLongDesc = `Request a new size, label, or both for a storage volume.
 
-Resizing can change storage charges and requires confirmation. This command
-does not change the volume's attachments.`
+Resizing can change storage charges and requires confirmation; pass --yes with
+--json or without a terminal. A label-only update does not require confirmation.
+This command does not change the volume's attachments.`
 
 type updateCommander struct {
 	api    command.API
@@ -31,7 +32,8 @@ func newUpdateCmd(cmder *updateCommander) *naja.Command {
 		Use:   "update VOLUME_ID [--size-gb N] [--label LABEL]",
 		Short: updateShortDesc,
 		Long:  updateLongDesc,
-		Args:  naja.ExactArgs(1),
+		Example: `  hb volume update vol_123 --size-gb 512
+  hb volume update vol_123 --label checkpoints --json`,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
 		},
@@ -49,6 +51,9 @@ func newUpdateCmd(cmder *updateCommander) *naja.Command {
 func (c *updateCommander) prepare(cmd *naja.Command) error {
 	yes := c.yes
 	c.yes = false
+	if err := naja.ExactArgs(1)(cmd, cmd.Flags().Args()); err != nil {
+		return err
+	}
 	id, err := volumeID(cmd)
 	if err != nil {
 		return err

@@ -25,6 +25,7 @@ func newBalanceCmd(cmder *balanceCommander) *naja.Command {
 		Use:     "balance",
 		Short:   balanceShortDesc,
 		Long:    balanceLongDesc,
+		Example: "  hb account balance --json",
 		Args:    naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error { return cmder.Prepare(cmd) },
 		RunE:    func(cmd *naja.Command, _ []string) error { return cmder.run(cmd) },

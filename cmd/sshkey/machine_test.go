@@ -15,13 +15,13 @@ import (
 
 const pathRentalLookup = "/v2/on-demand/rental"
 
-func TestSSHKeyAttachAndDetachEligibleRental(t *testing.T) {
+func TestSSHKeyAttachAndDetachEligibleMachine(t *testing.T) {
 	setConfig(t, hyperbolictest.DefaultAPIKey)
 	for _, tc := range []struct {
 		verb, path, human, status string
 	}{
-		{"attach", hyperbolictest.PathAttachSSHKey, "Attached SSH key 42 to rental", "Pending"},
-		{"detach", hyperbolictest.PathDetachSSHKey, "Detached SSH key 42 from rental", "Running"},
+		{"attach", hyperbolictest.PathAttachSSHKey, "Attached SSH key 42 to machine", "Pending"},
+		{"detach", hyperbolictest.PathDetachSSHKey, "Detached SSH key 42 from machine", "Running"},
 	} {
 		t.Run(tc.verb, func(t *testing.T) {
 			var reads, writes atomic.Int32
@@ -34,7 +34,7 @@ func TestSSHKeyAttachAndDetachEligibleRental(t *testing.T) {
 				case r.Method == http.MethodGet && r.URL.Path == pathRentalLookup:
 					reads.Add(1)
 					if id := r.URL.Query().Get("rentalId"); id != "rnt_test" {
-						t.Errorf("rental lookup ID = %q, want rnt_test", id)
+						t.Errorf("machine lookup ID = %q, want rnt_test", id)
 					}
 					_, _ = fmt.Fprintf(w, `{"state":"active","rental":{"rentalId":"rnt_test","rentalType":"virtual-machine","status":%q,"supportsSshKeyUpdates":true}}`, tc.status)
 				case r.Method == http.MethodPost && r.URL.Path == tc.path:
@@ -43,7 +43,7 @@ func TestSSHKeyAttachAndDetachEligibleRental(t *testing.T) {
 					}
 					var params hyperbolic.AttachSSHKeyParams // attach and detach share the same wire fields
 					if err := json.NewDecoder(r.Body).Decode(&params); err != nil || params.RentalID != "rnt_test" || params.SSHPublicKeyID != 42 {
-						t.Errorf("rental mutation params = %+v, decode error = %v", params, err)
+						t.Errorf("machine mutation params = %+v, decode error = %v", params, err)
 					}
 					_, _ = w.Write([]byte(`{"success":true}`))
 				default:
@@ -52,7 +52,7 @@ func TestSSHKeyAttachAndDetachEligibleRental(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			args := []string{tc.verb, "42", "--rental", "rnt_test", "--api-url", srv.URL}
+			args := []string{tc.verb, "42", "--machine", "rnt_test", "--api-url", srv.URL}
 			if tc.verb == "detach" {
 				args = append(args, "--yes")
 			}
@@ -61,13 +61,13 @@ func TestSSHKeyAttachAndDetachEligibleRental(t *testing.T) {
 			if !strings.Contains(result.out, tc.human) || !strings.Contains(result.out, "rnt_test") {
 				t.Fatalf("unexpected human output: %q", result.out)
 			}
-			machine := decode[struct {
+			resultJSON := decode[struct {
 				ID       int    `json:"id"`
 				RentalID string `json:"rentalId"`
 				Success  bool   `json:"success"`
-			}](t, run(t, append(args, "--output", "json")...))
-			if machine.ID != 42 || machine.RentalID != "rnt_test" || !machine.Success {
-				t.Fatalf("unexpected machine output: %+v", machine)
+			}](t, run(t, append(args, "--json")...))
+			if resultJSON.ID != 42 || resultJSON.RentalID != "rnt_test" || !resultJSON.Success {
+				t.Fatalf("unexpected JSON output: %+v", resultJSON)
 			}
 			if gotReads, gotWrites := reads.Load(), writes.Load(); gotReads != 2 || gotWrites != 2 {
 				t.Fatalf("API calls: reads = %d, writes = %d; want one of each per execution", gotReads, gotWrites)
@@ -76,11 +76,11 @@ func TestSSHKeyAttachAndDetachEligibleRental(t *testing.T) {
 	}
 }
 
-func TestSSHKeyRentalEligibilityAndFailedWrites(t *testing.T) {
+func TestSSHKeyMachineEligibilityAndFailedWrites(t *testing.T) {
 	setConfig(t, hyperbolictest.DefaultAPIKey)
 	const eligible = `{"state":"active","rental":{"rentalType":"virtual-machine","status":"Running","supportsSshKeyUpdates":true}}`
 	for _, tc := range []struct {
-		name, rental, want string
+		name, lookup, want string
 		writeStatus        int
 		writeBody          string
 	}{
@@ -98,7 +98,7 @@ func TestSSHKeyRentalEligibilityAndFailedWrites(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				if r.Method == http.MethodGet && r.URL.Path == pathRentalLookup {
-					_, _ = w.Write([]byte(tc.rental))
+					_, _ = w.Write([]byte(tc.lookup))
 					return
 				}
 				writes.Add(1)
@@ -111,7 +111,7 @@ func TestSSHKeyRentalEligibilityAndFailedWrites(t *testing.T) {
 				_, _ = w.Write([]byte(tc.writeBody))
 			}))
 			defer srv.Close()
-			requireFailure(t, run(t, "detach", "42", "--rental", "rnt_test", "--yes", "--api-url", srv.URL), tc.want)
+			requireFailure(t, run(t, "detach", "42", "--machine", "rnt_test", "--yes", "--api-url", srv.URL), tc.want)
 			var wantWrites int32
 			if tc.writeStatus != 0 {
 				wantWrites = 1

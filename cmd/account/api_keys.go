@@ -27,6 +27,7 @@ func newAPIKeysCmd(cmder *apiKeysCommander) *naja.Command {
 		Use:     "api-keys",
 		Short:   apiKeysShortDesc,
 		Long:    apiKeysLongDesc,
+		Example: "  hb account api-keys --json",
 		Args:    naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error { return cmder.Prepare(cmd) },
 		RunE:    func(cmd *naja.Command, _ []string) error { return cmder.run(cmd) },

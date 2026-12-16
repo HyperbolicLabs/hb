@@ -81,7 +81,7 @@ func TestWhoami(t *testing.T) {
 	if out != "User: Test User <user@example.com>\nUser ID: user_123\nRole: pro\n" {
 		t.Errorf("text output = %q", out)
 	}
-	out = accountOutput(t, "whoami", "--api-url", url, "--output", "json")
+	out = accountOutput(t, "whoami", "--api-url", url, "--json")
 	var user hyperbolic.CurrentUser
 	if err := json.Unmarshal([]byte(out), &user); err != nil {
 		t.Fatalf("invalid JSON output %q: %v", out, err)
@@ -102,7 +102,7 @@ func TestBalance(t *testing.T) {
 	if out != "Balance: -12.34 USD\nMaximum overdraft: 56.78 USD\n" {
 		t.Errorf("text output = %q", out)
 	}
-	out = accountOutput(t, "balance", "--api-url", srv.URL, "--output", "json")
+	out = accountOutput(t, "balance", "--api-url", srv.URL, "--json")
 	var balance hyperbolic.AccountBalance
 	if err := json.Unmarshal([]byte(out), &balance); err != nil {
 		t.Fatalf("invalid JSON output %q: %v", out, err)
@@ -128,7 +128,7 @@ func TestAPIKeysMetadataOnly(t *testing.T) {
 			t.Errorf("text output %q does not contain %q", text, s)
 		}
 	}
-	out := accountOutput(t, "api-keys", "--api-url", url, "--output", "json")
+	out := accountOutput(t, "api-keys", "--api-url", url, "--json")
 	var keys []hyperbolic.APIKey
 	if err := json.Unmarshal([]byte(out), &keys); err != nil {
 		t.Fatalf("invalid JSON output %q: %v", out, err)
@@ -152,7 +152,7 @@ func TestAPIKeysEmpty(t *testing.T) {
 	if out := accountOutput(t, "api-keys", "--api-url", url); out != "No API keys found.\n" {
 		t.Errorf("text output = %q", out)
 	}
-	if out := accountOutput(t, "api-keys", "--api-url", url, "--output", "json"); strings.TrimSpace(out) != "[]" {
+	if out := accountOutput(t, "api-keys", "--api-url", url, "--json"); strings.TrimSpace(out) != "[]" {
 		t.Errorf("JSON output = %q; want an empty array", out)
 	}
 }
@@ -162,7 +162,7 @@ func TestPreparationRejectsUnsafeURLWithoutFetching(t *testing.T) {
 	t.Setenv(config.EnvAPIURL, url)
 	for _, subcommand := range []string{"whoami", "balance", "api-keys"} {
 		t.Run(subcommand, func(t *testing.T) {
-			out, _, err := runAccount(t, subcommand, "--api-url", "http://remote.example.com")
+			out, _, err := runAccount(t, subcommand, "--api-url", "http://remote.example.com", "--json")
 			if err == nil || !strings.Contains(err.Error(), "not a valid API URL") || !strings.Contains(err.Error(), "refusing plaintext") {
 				t.Fatalf("error = %v; want unsafe URL rejection in preparation", err)
 			}
@@ -212,7 +212,7 @@ func TestPreparationRequiresKeyAndValidOutput(t *testing.T) {
 func TestAccountUnauthorized(t *testing.T) {
 	srv := hyperbolictest.NewServer(t)
 	setAccountEnv(t, "incorrect-fixture-key")
-	out, _, err := runAccount(t, "balance", "--api-url", srv.URL, "--output", "json")
+	out, _, err := runAccount(t, "balance", "--api-url", srv.URL, "--json")
 	if !hyperbolic.IsUnauthorized(err) || !strings.Contains(err.Error(), "API rejected the key (HTTP 401)") {
 		t.Errorf("error = %v; want wrapped unauthorized error and a key hint", err)
 	}

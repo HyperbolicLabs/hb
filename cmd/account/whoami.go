@@ -23,6 +23,7 @@ func newWhoamiCmd(cmder *whoamiCommander) *naja.Command {
 		Use:     "whoami",
 		Short:   whoamiShortDesc,
 		Long:    whoamiLongDesc,
+		Example: "  hb account whoami --json",
 		Args:    naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error { return cmder.Prepare(cmd) },
 		RunE:    func(cmd *naja.Command, _ []string) error { return cmder.run(cmd) },
