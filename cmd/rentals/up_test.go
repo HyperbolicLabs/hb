@@ -81,7 +81,7 @@ func TestUpExplainsWhatIsAvailable(t *testing.T) {
 	}{
 		{[]string{"--gpu", "h100", "--count", "2"}, "it comes with 1, 8 GPUs"},
 		{[]string{"--gpu", "h100", "--region", "ca-east-1"}, "no h100 vm with 1 GPUs is available on demand in ca-east-1"},
-		{[]string{"--gpu", "b300"}, "hb gpus --gpu b300"},
+		{[]string{"--gpu", "b300"}, "hb compute discover b300"},
 	} {
 		got := run(context.Background(), fastUp(), tc.args...)
 		if got.err == nil || !strings.Contains(got.err.Error(), tc.want) {

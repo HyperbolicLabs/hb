@@ -82,7 +82,7 @@ func newUpCmd(cmder *upCommander) *naja.Command {
 	}
 	cmder.session.addFlags(cmd)
 	flags := cmd.Flags()
-	flags.NewVar(&cmder.gpu, "gpu", "", "GPU type to rent, as hb gpus shows it, e.g. h100 (required)")
+	flags.NewVar(&cmder.gpu, "gpu", "", "GPU type to rent, as hb compute discover shows it, e.g. h100 (required)")
 	flags.NewVar(&cmder.count, "count", 1, "number of GPUs")
 	flags.NewVar(&cmder.region, "region", "", "region to rent in; the cheapest available when unset")
 	flags.NewVar(&cmder.machine, "type", "vm", "machine type: vm or bare-metal")
@@ -97,7 +97,7 @@ func newUpCmd(cmder *upCommander) *naja.Command {
 
 func (c *upCommander) prepare(cmd *naja.Command) error {
 	if c.gpu == "" {
-		return errors.New("--gpu is required, e.g. --gpu h100; run `hb gpus` to see what you can rent")
+		return errors.New("--gpu is required, e.g. --gpu h100; run `hb compute discover` to see what you can rent")
 	}
 	if c.count < 1 {
 		return errors.New("--count must be 1 or more")
@@ -166,7 +166,7 @@ func (c *upCommander) run(cmd *naja.Command) error {
 		c.session.say(errw, ui.Warn, fmt.Sprintf("The request failed partway, but rental %s was created.", em(found.RentalID)))
 		id, created = found.RentalID, nil
 	} else if c.spot && hyperbolic.HasCode(err, "SPOT_RENTAL_UNAVAILABLE") {
-		return fmt.Errorf("spot rental refused; run `hb spot --gpu %s` to check capacity: %w", c.gpu, err)
+		return fmt.Errorf("spot rental refused; run `hb compute discover %s --spot` to check capacity: %w", c.gpu, err)
 	} else if err != nil {
 		return fmt.Errorf("could not rent: %w", err)
 	}
@@ -227,7 +227,7 @@ func (c *upCommander) choose(ctx context.Context) (rentaloptions.RentalOption, e
 			}
 			msg += "; it comes with " + strings.Join(sizes, ", ") + " GPUs"
 		}
-		return rentaloptions.RentalOption{}, fmt.Errorf("%s; run `hb gpus --gpu %s` to see what is available", msg, c.gpu)
+		return rentaloptions.RentalOption{}, fmt.Errorf("%s; run `hb compute discover %s` to see what is available", msg, c.gpu)
 	}
 	return slices.MinFunc(matches, func(a, b rentaloptions.RentalOption) int {
 		return cmp.Compare(c.price(a), c.price(b))

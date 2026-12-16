@@ -17,19 +17,23 @@ A plain `go build` reports `dev` with unknown commit and build time.
 ## See what is available
 
 ```sh
-hb gpus
-hb gpus --gpu h100 --min-count 8
-hb gpus --json
-hb gpus --watch --interval 1m
+hb compute discover
+hb compute discover rtx --min-count 8
+hb compute discover h100 --count 2 --type vm
+hb compute discover --json
 ```
 
-The `hb gpus` table shows one row per GPU model, region, and machine type.
-It shows the largest size available for a single rental on each term (on-demand
-and spot), with a node count when the API provides enough detail. Prices are
-per GPU-hour, not for the whole rental. Use `--json` for every matching option,
-including smaller sizes and their full-rental hourly prices.
+`hb compute discover [MODEL]` searches GPU model names by case-insensitive
+substring. Filter with `--type vm` or `--type bare-metal` and `--region`.
+`--gpu` is an alternative to `MODEL`, not an additional filter.
 
-`hb gpus` needs no API key. Add `--api-url http://localhost:8080`, or set
+The overview shows the largest available configuration per model, region,
+machine type and term (on-demand or spot). Prices are **per GPU-hour**.
+Use `--min-count N` to explore configurations with at least N GPUs, or
+`--count N` to compare hourly prices **for the whole machine** with exactly
+N GPUs. `--json` includes all matching options and their hourly prices in cents.
+
+`hb compute discover` needs no API key. Add `--api-url http://localhost:8080`, or set
 `HYPERBOLIC_API_URL`, to query a local API. API URLs must use HTTPS; HTTP
 is accepted only for loopback hosts (`localhost`, `127.0.0.1`, or `::1`) so
 API keys are not sent unencrypted over the network.
@@ -104,18 +108,27 @@ also return `rentalId` and `success`. If `add` reports an uncertain outcome, run
 `hb ssh-key ls` against the same API and look for the reported fingerprint
 before trying again. A missing match does not prove the original request failed.
 
-## Watch for spot capacity
+## Watch GPU availability
 
 ```sh
-hb spot
-hb spot --gpu rtx --min-count 8 --interval 1m
-hb spot --once
+hb compute discover h100 --spot
+hb compute discover rtx --min-count 8 --watch
+hb compute discover h100 --spot --watch --notify --interval 1m
 ```
 
-`hb spot` polls until you press Ctrl+C and sends a desktop notification when
-spot capacity matching your filters appears. On macOS the notification is
-posted by Script Editor, so allow its notifications in System Settings if none
-appear. Pass `--no-notify` to only print.
+`--spot` includes reported capacity even when your account can't rent it.
+The table distinguishes `reported only` capacity from `rentable` offers and
+shows the interruption notice when known.
+
+`--watch` polls until Ctrl+C (every 30 seconds by default, with a 10-second
+minimum). Add `--notify` for desktop alerts on new on-demand offers or, with
+`--spot`, reported spot capacity. The first poll counts as new. On macOS,
+allow Script Editor notifications; on Linux, hb uses `notify-send`. If those
+aren't available, hb rings the terminal bell and prints the match on stderr.
+Watching never rents anything.
+
+With `--json`, each successful poll writes one compact JSON array, including
+`[]` when there are no matches. Retry and notification messages go to stderr.
 
 ## Rent a machine and use it
 
