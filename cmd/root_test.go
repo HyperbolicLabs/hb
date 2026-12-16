@@ -15,8 +15,8 @@ func TestRootCommand(t *testing.T) {
 		want []string
 	}{
 		{"banner", nil, []string{"Hyperbolic CLI", "Run hb --help"}},
-		{"help", []string{"--help"}, []string{"The Hyperbolic CLI", "account", "compute", "rentals", "ssh-key", "version", "volume"}},
-		{"compute", []string{"compute"}, []string{"hb compute [command]", "discover"}},
+		{"help", []string{"--help"}, []string{"The Hyperbolic CLI", "account", "compute", "ssh-key", "version", "volume"}},
+		{"compute", []string{"compute"}, []string{"hb compute [command]", "discover", "ls", "show", "wait", "terminate", "ssh", "exec", "cp", "forward"}},
 		{"discover", []string{"compute", "discover", "--help"}, []string{"hb compute discover [MODEL]", "--spot", "--notify"}},
 		{"account help", []string{"account"}, []string{"hb account [command]", "On this computer:", "On Hyperbolic:", "whoami", "balance", "api-keys"}},
 		{"key help", []string{"account", "key", "--help"}, []string{"hb account key set", "hb account key remove"}},

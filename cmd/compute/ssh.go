@@ -1,4 +1,4 @@
-package rentals
+package compute
 
 import (
 	"github.com/naja-go/naja"
@@ -6,22 +6,26 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
 )
 
-const sshShortDesc = "Open a shell on a rental"
+const sshShortDesc = "Open a shell on a machine"
 
-const sshLongDesc = `Open a shell on a running rental over SSH.`
+const sshLongDesc = `Open a shell on a running machine over SSH.`
 
 type sshCommander struct {
-	conn conn
+	conn sshConnection
 }
+
+// NewSSHCmd opens a shell on a running machine.
+func NewSSHCmd() *naja.Command { return newSSHCmd(&sshCommander{}) }
 
 func newSSHCmd(cmder *sshCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "ssh <rental-id>",
+		Use:   "ssh ID",
 		Short: sshShortDesc,
 		Long:  sshLongDesc,
-		Example: `  hb rentals ssh <rental-id>
-  hb rentals ssh <rental-id> --node 1 -i ~/.ssh/id_ed25519`,
-		Args: naja.ExactArgs(1),
+		Example: `  hb compute ssh ID
+  hb compute ssh --node 1 -i ~/.ssh/id_ed25519 ID`,
+		Args:              naja.ExactArgs(1),
+		ValidArgsFunction: completeMachineID,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
 		},

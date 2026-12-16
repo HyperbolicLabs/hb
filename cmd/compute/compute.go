@@ -1,20 +1,31 @@
 // Package compute contains commands for working with GPU machines.
 package compute
 
-import "github.com/naja-go/naja"
+import (
+	"github.com/naja-go/naja"
 
-const computeShortDesc = "Discover available GPU machines"
+	"github.com/HyperbolicLabs/hb/internal/command"
+)
 
-const computeLongDesc = `Find GPU machines by model, size and region. Browse without an API key.`
+const computeShortDesc = "Discover, rent and manage GPU machines"
+
+const computeLongDesc = `Discover, rent and manage GPU machines.
+
+Browse availability without a key. For other commands, set up access with
+hb account key set. Use hb compute ls to find your machine IDs.`
 
 // NewComputeCmd creates the compute service command group.
 func NewComputeCmd() *naja.Command {
 	cmd := &naja.Command{
-		Use:     "compute",
-		Short:   computeShortDesc,
-		Long:    computeLongDesc,
-		Example: "  hb compute discover h100",
+		Use:   "compute",
+		Short: computeShortDesc,
+		Long:  computeLongDesc,
+		Example: `  hb compute discover h100
+  hb compute ls
+  hb compute ssh ID`,
 	}
-	cmd.AddCommand(NewDiscoverCmd())
+	command.AddGroup(cmd, "Availability", NewDiscoverCmd())
+	command.AddGroup(cmd, "Manage", newUpCmd(&upCommander{}), NewLsCmd(), NewShowCmd(), NewWaitCmd(), NewTerminateCmd())
+	command.AddGroup(cmd, "Connect", NewSSHCmd(), NewExecCmd(), NewCpCmd(), NewForwardCmd())
 	return cmd
 }

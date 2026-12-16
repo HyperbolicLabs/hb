@@ -1,4 +1,4 @@
-package rentals
+package compute
 
 import (
 	"context"
@@ -36,8 +36,8 @@ func onlyRental(t *testing.T, srv *hyperbolictest.Server) hyperbolic.RentalWithS
 }
 
 func TestUpRentsTheCheapestMatch(t *testing.T) {
-	srv := newServer(t)
-	got := run(context.Background(), fastUp(), "--gpu", "H100")
+	srv := newRentalServer(t)
+	got := runCompute(context.Background(), fastUp(), "--gpu", "H100")
 	if got.err != nil {
 		t.Fatal(got.err)
 	}
@@ -56,7 +56,7 @@ func TestUpRentsTheCheapestMatch(t *testing.T) {
 }
 
 func TestUpPassesTheOptionsNetwork(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	// The fake only matches the 8-GPU option when the request names its
 	// InfiniBand network. Its default fixture reports 2 available for that
 	// option, but the live API counts GPUs, so give it room for one rental.
@@ -64,7 +64,7 @@ func TestUpPassesTheOptionsNetwork(t *testing.T) {
 		hyperbolictest.VirtualMachineOption(hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 2200, Region: "us-central-1", GPUType: "h100", GPUCount: 8, ConnectionType: hyperbolic.ConnectionTypeInfiniband, TotalAvailable: hyperbolic.Ptr(16)}),
 		hyperbolictest.VirtualMachineOption(hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 2600, Region: "ca-east-1", GPUType: "h100", GPUCount: 8, ConnectionType: hyperbolic.ConnectionTypeEthernet}),
 	)
-	got := run(context.Background(), fastUp(), "--gpu", "h100", "--count", "8", "--label", "training")
+	got := runCompute(context.Background(), fastUp(), "--gpu", "h100", "--count", "8", "--label", "training")
 	if got.err != nil {
 		t.Fatal(got.err)
 	}
@@ -74,7 +74,7 @@ func TestUpPassesTheOptionsNetwork(t *testing.T) {
 }
 
 func TestUpExplainsWhatIsAvailable(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -83,7 +83,7 @@ func TestUpExplainsWhatIsAvailable(t *testing.T) {
 		{[]string{"--gpu", "h100", "--region", "ca-east-1"}, "no h100 vm with 1 GPUs is available on demand in ca-east-1"},
 		{[]string{"--gpu", "b300"}, "hb compute discover b300"},
 	} {
-		got := run(context.Background(), fastUp(), tc.args...)
+		got := runCompute(context.Background(), fastUp(), tc.args...)
 		if got.err == nil || !strings.Contains(got.err.Error(), tc.want) {
 			t.Errorf("up %q = %v, want %q", tc.args, got.err, tc.want)
 		}
@@ -94,7 +94,7 @@ func TestUpExplainsWhatIsAvailable(t *testing.T) {
 }
 
 func TestUpFlagErrors(t *testing.T) {
-	newServer(t)
+	newRentalServer(t)
 	priv := filepath.Join(t.TempDir(), "id_ed25519")
 	if err := os.WriteFile(priv, []byte("-----BEGIN OPENSSH PRIVATE KEY-----\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestUpFlagErrors(t *testing.T) {
 		{[]string{"--gpu", "h100", "--ssh-key", priv}, "pass the .pub file"},
 		{[]string{"--gpu", "h100", "--wait", "--timeout", "0s"}, "--timeout must be more than 0"},
 	} {
-		got := run(context.Background(), fastUp(), tc.args...)
+		got := runCompute(context.Background(), fastUp(), tc.args...)
 		if got.err == nil || !strings.Contains(got.err.Error(), tc.want) {
 			t.Errorf("up %q = %v, want %q", tc.args, got.err, tc.want)
 		}
@@ -117,25 +117,25 @@ func TestUpFlagErrors(t *testing.T) {
 }
 
 func TestUpRejectsUnsafeURLBeforeReadingSSHKeyFile(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	missingKey := filepath.Join(t.TempDir(), "nonexistent.pub")
-	got := run(t.Context(), fastUp(), "--gpu", "h100", "--api-url", "http://api.example.test", "--ssh-key", missingKey)
+	got := runCompute(t.Context(), fastUp(), "--gpu", "h100", "--api-url", "http://api.example.test", "--ssh-key", missingKey)
 	if got.err == nil || !strings.Contains(got.err.Error(), "not a valid API URL") || strings.Contains(got.err.Error(), missingKey) {
 		t.Fatalf("up = %v, want invalid URL without attempting to read the key file", got.err)
 	}
-	if n := requests(srv); n != 0 {
+	if n := rentalRequests(srv); n != 0 {
 		t.Errorf("sent %d API requests, want none", n)
 	}
 }
 
 func TestUpSavesANewSSHKeyOnce(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	pub := filepath.Join(t.TempDir(), "id_ed25519.pub")
 	if err := os.WriteFile(pub, []byte(testPublicKey+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if got := run(context.Background(), fastUp(), "--gpu", "h100", "--ssh-key", pub); got.err != nil {
+		if got := runCompute(context.Background(), fastUp(), "--gpu", "h100", "--ssh-key", pub); got.err != nil {
 			t.Fatal(got.err)
 		}
 	}
@@ -151,9 +151,9 @@ func TestUpSavesANewSSHKeyOnce(t *testing.T) {
 }
 
 func TestUpRecoversARentalCreatedByAFailedRequest(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	srv.InjectFault(hyperbolictest.Fault{Method: http.MethodPost, Path: hyperbolictest.PathRentals, Status: http.StatusBadGateway, AfterCommit: true})
-	got := run(context.Background(), fastUp(), "--gpu", "h100")
+	got := runCompute(context.Background(), fastUp(), "--gpu", "h100")
 	if got.err != nil {
 		t.Fatalf("up = %v; stderr %s", got.err, got.stderr)
 	}
@@ -167,9 +167,9 @@ func TestUpRecoversARentalCreatedByAFailedRequest(t *testing.T) {
 }
 
 func TestUpDoesNotRetryAnUnknownOutcome(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	srv.InjectFault(hyperbolictest.Fault{Method: http.MethodPost, Path: hyperbolictest.PathRentals, Status: http.StatusBadGateway})
-	got := run(context.Background(), fastUp(), "--gpu", "h100", "--label", "job-7")
+	got := runCompute(context.Background(), fastUp(), "--gpu", "h100", "--label", "job-7")
 	if got.err == nil || !strings.Contains(got.err.Error(), "could not tell whether the rental was created") || !strings.Contains(got.err.Error(), "job-7") {
 		t.Fatalf("up = %v", got.err)
 	}
@@ -194,9 +194,9 @@ func becomes(t *testing.T, srv *hyperbolictest.Server, status hyperbolic.RentalS
 }
 
 func TestUpWait(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	becomes(t, srv, hyperbolic.RentalStatusRunning)
-	got := run(context.Background(), fastUp(), "--gpu", "h100", "--wait", "--json")
+	got := runCompute(context.Background(), fastUp(), "--gpu", "h100", "--wait", "--json")
 	if got.err != nil {
 		t.Fatalf("up --wait = %v; stderr %s", got.err, got.stderr)
 	}
@@ -212,14 +212,14 @@ func TestUpWait(t *testing.T) {
 }
 
 func TestUpWaitWaitsForSSH(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	becomes(t, srv, hyperbolic.RentalStatusRunning)
 	probes := 0
 	cmd := newUpCmd(&upCommander{pollInterval: time.Millisecond, ready: func(context.Context, hyperbolic.SSHEndpoint) bool {
 		probes++
 		return probes >= 3
 	}})
-	if got := run(context.Background(), cmd, "--gpu", "h100", "--wait"); got.err != nil {
+	if got := runCompute(context.Background(), cmd, "--gpu", "h100", "--wait"); got.err != nil {
 		t.Fatal(got.err)
 	}
 	if probes != 3 {
@@ -228,22 +228,22 @@ func TestUpWaitWaitsForSSH(t *testing.T) {
 }
 
 func TestUpWaitStopsOnFailure(t *testing.T) {
-	srv := newServer(t)
+	srv := newRentalServer(t)
 	becomes(t, srv, hyperbolic.RentalStatusFailed)
-	got := run(context.Background(), fastUp(), "--gpu", "h100", "--wait")
+	got := runCompute(context.Background(), fastUp(), "--gpu", "h100", "--wait")
 	if got.err == nil || !strings.Contains(got.err.Error(), "is Failed, so it will not accept SSH") {
 		t.Fatalf("up --wait = %v", got.err)
 	}
 }
 
 func TestUpWaitTimeoutSaysTheRentalIsStillBilling(t *testing.T) {
-	srv := newServer(t)
-	got := run(context.Background(), fastUp(), "--gpu", "h100", "--wait", "--timeout", "30ms")
+	srv := newRentalServer(t)
+	got := runCompute(context.Background(), fastUp(), "--gpu", "h100", "--wait", "--timeout", "30ms")
 	id := onlyRental(t, srv).RentalID
 	if got.err == nil {
 		t.Fatal("up --wait succeeded on a rental that never ran")
 	}
-	for _, want := range []string{"did not accept SSH within 30ms", "still running and billing", "hb rentals down " + id} {
+	for _, want := range []string{"did not accept SSH within 30ms", "still running and billing", "hb compute terminate " + id} {
 		if !strings.Contains(got.err.Error(), want) {
 			t.Errorf("error %q does not contain %q", got.err, want)
 		}

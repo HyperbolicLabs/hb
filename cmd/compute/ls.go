@@ -1,4 +1,4 @@
-package rentals
+package compute
 
 import (
 	"context"
@@ -9,26 +9,32 @@ import (
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/rental"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
-const lsShortDesc = "List your active rentals"
+const lsShortDesc = "List active machines"
 
-const lsLongDesc = `List your active rentals, with their status, price and SSH endpoint.`
+const lsLongDesc = `List active machines, including pending machines and scheduled spot
+interruptions. Storage volumes are billed separately.`
 
 type lsCommander struct {
 	session session
-	json    bool
+	output  command.Output
 }
+
+// NewLsCmd creates the machine ls command.
+func NewLsCmd() *naja.Command { return newLsCmd(&lsCommander{}) }
 
 func newLsCmd(cmder *lsCommander) *naja.Command {
 	cmd := &naja.Command{
-		Use:   "ls",
-		Short: lsShortDesc,
-		Long:  lsLongDesc,
-		Example: `  hb rentals ls
-  hb rentals ls --json`,
+		Use:     "ls",
+		Aliases: []string{"list"},
+		Short:   lsShortDesc,
+		Long:    lsLongDesc,
+		Example: `  hb compute ls
+  hb compute ls --json`,
 		Args: naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
@@ -38,56 +44,54 @@ func newLsCmd(cmder *lsCommander) *naja.Command {
 		},
 	}
 	cmder.session.addFlags(cmd)
-	cmd.Flags().NewVar(&cmder.json, "json", false, "print the rentals as JSON")
+	cmder.output.AddFlags(cmd)
 	return cmd
 }
 
 func (c *lsCommander) prepare(cmd *naja.Command) error {
+	if err := c.output.Prepare(cmd); err != nil {
+		return err
+	}
 	if err := c.session.prepare(cmd); err != nil {
 		return err
 	}
-	c.session.styled = !c.json && ui.Styled(cmd.OutOrStdout())
+	c.session.styled = !c.output.JSON() && ui.Styled(cmd.OutOrStdout())
 	return nil
 }
 
 func (c *lsCommander) run(cmd *naja.Command) error {
-	var rentals []hyperbolic.RentalWithStatus
-	err := c.session.call(cmd.Context(), "Loading rentals", func(ctx context.Context) (err error) {
-		rentals, err = rental.Active(ctx, c.session.client)
+	var active []hyperbolic.RentalWithStatus
+	if err := c.session.call(cmd.Context(), "Loading machines", func(ctx context.Context) (err error) {
+		active, err = rental.Active(ctx, c.session.client)
 		return err
-	})
-	if err != nil {
+	}); err != nil {
 		return err
 	}
 	out := cmd.OutOrStdout()
-	if c.json {
-		return printJSON(out, rentals)
+	if c.output.JSON() {
+		return command.WriteJSON(cmd, active)
 	}
-	if len(rentals) == 0 {
-		c.session.say(out, ui.Muted, "No active rentals. Rent one with "+em("hb rentals up --gpu h100")+".")
-		return nil
+	if len(active) == 0 {
+		c.session.say(cmd.ErrOrStderr(), ui.Muted, "Browse GPUs with "+emphasize("hb compute discover")+".")
+		return printLine(out, "No active machines.")
 	}
-	table := rentalsTable(rentals, c.session.styled)
-	if !c.session.styled {
-		return println(out, table)
+	if c.session.styled {
+		c.session.say(cmd.ErrOrStderr(), ui.Muted, "Inspect a machine with "+emphasize("hb compute show ID")+".")
 	}
-	return println(out, table+"\n\n"+ui.Paint("Connect with ", ui.Muted)+em("hb rentals ssh <id>")+ui.Paint(", or end one with ", ui.Muted)+em("hb rentals down <id>")+ui.Paint(".", ui.Muted))
+	return printLine(out, machinesTable(active, c.session.styled))
 }
 
-func rentalsTable(rentals []hyperbolic.RentalWithStatus, styled bool) string {
+func machinesTable(machines []hyperbolic.RentalWithStatus, styled bool) string {
 	columns := []ui.Column{
 		{Header: "ID"}, {Header: "LABEL"}, {Header: "GPUS"}, {Header: "STATUS"},
 		{Header: "TERM"}, {Header: "$/HR", Right: true}, {Header: "REGION"}, {Header: "SSH"},
 	}
-	rows := make([][]ui.Cell, 0, len(rentals))
-	for _, r := range rentals {
-		term, price := ui.NotApplicable, ui.NotApplicable
-		if t, err := rental.CurrentTerm(r.CurrentTerm); err == nil && t.Type != "" {
-			term, price = ui.Cell{Text: t.Type}, ui.Cell{Text: dollars(t.CostPerHourCents)}
-		}
+	rows := make([][]ui.Cell, 0, len(machines))
+	for _, r := range machines {
+		term, price := rentalTermCells(r.CurrentTerm)
 		label := ui.NotApplicable
-		if l := r.Label.GetOrEmpty(); l != "" {
-			label = ui.Cell{Text: l}
+		if text := r.Label.GetOrEmpty(); text != "" {
+			label = ui.Cell{Text: text}
 		}
 		rows = append(rows, []ui.Cell{
 			{Text: r.RentalID, Tone: ui.Strong},
@@ -133,4 +137,17 @@ func sshCell(endpoints []hyperbolic.SSHEndpoint) ui.Cell {
 		text += fmt.Sprintf(" (+%d)", more)
 	}
 	return ui.Cell{Text: text}
+}
+
+func rentalTermCells(term hyperbolic.RentalTerm) (name, price ui.Cell) {
+	name, price = ui.NotApplicable, ui.NotApplicable
+	if t, err := rental.CurrentTerm(term); err == nil {
+		if t.Type != "" {
+			name = ui.Cell{Text: t.Type}
+		}
+		if t.HasHourlyRate {
+			price = ui.Cell{Text: dollars(t.CostPerHourCents)}
+		}
+	}
+	return name, price
 }
