@@ -2,7 +2,7 @@
 
 # Installs hb from a GitHub Release of HyperbolicLabs/hb.
 #
-#   curl -fsSL https://github.com/HyperbolicLabs/hb/releases/latest/download/install.sh | sh
+#   curl -fsSL https://cli.hyperbolic.ai | sh
 #
 #   HB_VERSION  release tag to install (default: the latest release)
 #   HB_BIN_DIR  directory to install into (default: ~/.local/bin)
