@@ -22,7 +22,7 @@ func New(baseURL, apiKey string) (*hyperbolic.Client, error) {
 	)
 }
 
-func checkRedirect(_ *http.Request, via []*http.Request) error {
+func checkRedirect(req *http.Request, via []*http.Request) error {
 	// Go can replay a POST on a 307 or 308 even when SDK retries are off.
 	// The first server may have acted, so let the SDK report an unknown outcome.
 	if via[0].Method != http.MethodGet && via[0].Method != http.MethodHead {
@@ -30,6 +30,13 @@ func checkRedirect(_ *http.Request, via []*http.Request) error {
 	}
 	if len(via) >= 10 {
 		return errors.New("stopped after 10 redirects")
+	}
+	orig := via[0].URL
+	if orig.Scheme == "https" && req.URL.Scheme != "https" {
+		return errors.New("refusing to follow a redirect that downgrades HTTPS")
+	}
+	if req.URL.Host != orig.Host {
+		return errors.New("refusing to follow a redirect to a different origin")
 	}
 	return nil
 }
