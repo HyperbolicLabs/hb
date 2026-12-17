@@ -3,6 +3,7 @@ package session
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"math"
@@ -15,31 +16,41 @@ import (
 // Refresh slightly before expiry so a request in flight does not race exp.
 const skew = 30 * time.Second
 
-// Token returns an access token, refreshing it before expiry. Refresh is
-// serialized with config writes so concurrent hb processes cannot redeem the
-// same rotating token twice, or restore a session that logout removed.
-func Token(ctx context.Context) (string, error) {
+var (
+	ErrLoginRequired = errors.New("sign-in was removed, revoked or expired; run `hb login` again")
+	ErrLoginChanged  = errors.New("saved sign-in changed; run the command again to use the new sign-in")
+	ErrRefresh       = errors.New("could not refresh the saved sign-in")
+)
+
+// Token follows refreshes of one login, never a replacement login. Check
+// twice: another process may sign in or out while we wait for the lock.
+func Token(ctx context.Context, loginID string) (string, error) {
 	s, err := config.LoadSession()
 	if err != nil {
 		return "", err
 	}
-	if s == nil {
-		return "", errors.New("no saved sign-in; run `hb login` again")
+	if err := checkLogin(s, loginID); err != nil {
+		return "", err
 	}
-	if usable(s) {
-		return s.AccessToken, nil
+	if token := CachedToken(s); token != "" {
+		return token, nil
 	}
 	var token string
+	var revoked error
 	err = config.UpdateSession(ctx, func(current *config.Session) (*config.Session, error) {
-		if current == nil {
-			return nil, errors.New("sign-in was removed; run `hb login` again")
+		if err := checkLogin(current, loginID); err != nil {
+			return nil, err
 		}
-		// Another process may have refreshed (or signed in) while we waited.
-		if usable(current) {
-			token = current.AccessToken
+		if token = CachedToken(current); token != "" {
 			return current, nil
 		}
 		updated, err := refresh(ctx, current)
+		if oidc.InvalidGrant(err) {
+			// Remove only this definitively rejected grant under the lock.
+			// Returning an error from the callback would roll back deletion.
+			revoked = fmt.Errorf("%w: %w", ErrLoginRequired, err)
+			return nil, nil
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -49,11 +60,31 @@ func Token(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if revoked != nil {
+		return "", revoked
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	return token, nil
 }
 
-func usable(s *config.Session) bool {
-	return s.AccessToken != "" && s.ExpiresAt > time.Now().Add(skew).Unix()
+func checkLogin(s *config.Session, loginID string) error {
+	if s == nil {
+		return ErrLoginRequired
+	}
+	if s.LoginID != loginID {
+		return ErrLoginChanged
+	}
+	return nil
+}
+
+// CachedToken returns an already usable credential without network or disk I/O.
+func CachedToken(s *config.Session) string {
+	if s.ExpiresAt <= time.Now().Add(skew).Unix() {
+		return ""
+	}
+	return s.AccessToken
 }
 
 func discover(ctx context.Context, s *config.Session) (*oidc.Client, oidc.Endpoints, error) {
@@ -67,18 +98,22 @@ func discover(ctx context.Context, s *config.Session) (*oidc.Client, oidc.Endpoi
 
 func refresh(ctx context.Context, s *config.Session) (*config.Session, error) {
 	if s.RefreshToken == "" {
-		return nil, errors.New("sign-in cannot refresh; run `hb login` again")
+		return nil, ErrLoginRequired
 	}
 	c, endpoints, err := discover(ctx, s)
 	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRefresh, err)
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	tokens, err := c.Refresh(ctx, endpoints.TokenEndpoint, s.RefreshToken)
+	// Once Clerk accepts the exchange the old token is spent. Give the
+	// exchange its own bounded deadline and save the pair even on Ctrl-C.
+	exchange, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	tokens, err := c.Refresh(exchange, endpoints.TokenEndpoint, s.RefreshToken)
 	if err != nil {
-		if oidc.InvalidGrant(err) {
-			return nil, fmt.Errorf("sign-in was revoked or expired; run `hb login` again: %w", err)
-		}
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrRefresh, err)
 	}
 	updated := *s
 	if err := applyTokens(&updated, tokens); err != nil {
@@ -104,7 +139,7 @@ func FromTokens(issuer, clientID string, tokens oidc.Tokens) (*config.Session, e
 	if tokens.RefreshToken == "" {
 		return nil, errors.New("the sign-in issuer did not issue a refresh token; it must allow offline access")
 	}
-	s := &config.Session{Issuer: issuer, ClientID: clientID}
+	s := &config.Session{LoginID: rand.Text(), Issuer: issuer, ClientID: clientID}
 	if err := applyTokens(s, tokens); err != nil {
 		return nil, err
 	}
@@ -139,6 +174,10 @@ func applyTokens(s *config.Session, t oidc.Tokens) error {
 	}
 	if id, err := oidc.ParseClaims(t.IDToken); err == nil {
 		applyIdentity(s, id)
+		// Clerk's opaque access tokens have no locally readable claims.
+		if claimsErr != nil && id.OrgID != "" {
+			s.OrgID = id.OrgID
+		}
 	}
 	return nil
 }

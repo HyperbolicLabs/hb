@@ -2,6 +2,8 @@ package config
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"strings"
 
@@ -23,6 +25,7 @@ const (
 // Session is the saved Clerk login. The issuer and public client ID are
 // bound to the token pair at login, not re-resolved when using it later.
 type Session struct {
+	LoginID      string     `json:"loginId"` // Stable across refreshes, not across logins.
 	AccessToken  string     `json:"accessToken"`
 	RefreshToken string     `json:"refreshToken"`
 	ExpiresAt    int64      `json:"expiresAt"` // Unix seconds.
@@ -90,6 +93,13 @@ func readSession(k *ophio.Ophio) (*Session, error) {
 	if err := json.Unmarshal(data, &s); err != nil || (s.AccessToken == "" && s.RefreshToken == "") {
 		return nil, nil
 	}
+	if s.LoginID == "" {
+		// Older sessions have no login ID. All readers must agree on one
+		// without writing config (including during shell completion). The
+		// first refresh persists this ID alongside the new token pair.
+		sum := sha256.Sum256([]byte(s.RefreshToken + "\x00" + s.AccessToken))
+		s.LoginID = hex.EncodeToString(sum[:])
+	}
 	return &s, nil
 }
 
@@ -122,6 +132,9 @@ func UpdateSession(ctx context.Context, update func(*Session) (*Session, error))
 		if err := json.Unmarshal(data, &m); err != nil {
 			return false, err
 		}
+		// Set merges maps. Never inherit omitted identity or organization
+		// fields from the previous sign-in.
+		k.Delete("session")
 		return true, k.Set("session", m)
 	})
 }

@@ -33,6 +33,6 @@ func Resolve(baseURL string) (*hyperbolic.Client, bool, error) {
 		c, err := New(baseURL, "")
 		return c, false, err
 	}
-	c, err := newSDK(baseURL, "", sessionTransport{base: http.DefaultTransport})
+	c, err := newSDK(baseURL, "", sessionTransport{base: http.DefaultTransport, loginID: s.LoginID})
 	return c, true, err
 }
