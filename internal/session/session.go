@@ -112,6 +112,9 @@ func refresh(ctx context.Context, s *config.Session) (*config.Session, error) {
 	exchange, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 	tokens, err := c.Refresh(exchange, endpoints.TokenEndpoint, s.RefreshToken)
+	if oidc.InvalidGrant(err) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRefresh, err)
 	}

@@ -36,6 +36,17 @@ func TestDiscoveryRejectsUnexpectedIssuerAndEndpoints(t *testing.T) {
 	}
 }
 
+func TestIssuerOutageDoesNotInvalidateRefreshGrant(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(TokenError{Code: "invalid_grant"})
+	}))
+	defer srv.Close()
+	if _, err := New("client").Refresh(t.Context(), srv.URL, "refresh-secret"); err == nil || InvalidGrant(err) {
+		t.Fatalf("issuer outage classified as rejected grant: %v", err)
+	}
+}
+
 func TestRefreshDoesNotFollowRedirect(t *testing.T) {
 	var redirects atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { redirects.Add(1) }))

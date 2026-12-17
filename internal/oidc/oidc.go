@@ -268,8 +268,12 @@ func (c *Client) postForm(ctx context.Context, endpoint string, form url.Values,
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		var te TokenError
+		// Only a client rejection can invalidate a saved refresh grant. Never
+		// discard a login on a redirect, a rate limit or an issuer outage.
 		if json.Unmarshal(data, &te) == nil && te.Code != "" {
-			return &te
+			if !InvalidGrant(&te) || resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnauthorized {
+				return &te
+			}
 		}
 		return fmt.Errorf("sign-in issuer: %s", resp.Status)
 	}

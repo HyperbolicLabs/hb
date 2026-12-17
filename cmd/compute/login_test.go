@@ -30,6 +30,28 @@ func TestDiscoverWatchFallsBackOnce(t *testing.T) {
 	}
 }
 
+func TestWaitStopsOnLogoutBetweenPolls(t *testing.T) {
+	var calls atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return nil, nil }); err != nil {
+			t.Error(err)
+		}
+		_, _ = fmt.Fprint(w, `{"state":"active","rental":{"rentalId":"r_live","status":"Pending"}}`)
+	}))
+	defer api.Close()
+	useAPI(t, api.URL, "")
+	s := &config.Session{AccessToken: "cached", ExpiresAt: time.Now().Add(time.Hour).Unix()}
+	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
+		t.Fatal(err)
+	}
+	cmd := newWaitCmd(&waitCommander{probe: sshWait{pollInterval: time.Millisecond}})
+	got := runCompute(t.Context(), cmd, "r_live", "--timeout", "1s")
+	if !errors.Is(got.err, auth.ErrLoginRequired) || calls.Load() != 1 || strings.Contains(got.stderr, "retrying") {
+		t.Fatalf("wait retried after logout: %q, %v", got.stderr, got.err)
+	}
+}
+
 func TestTerminateRejectsLoginChangedDuringConfirmation(t *testing.T) {
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
