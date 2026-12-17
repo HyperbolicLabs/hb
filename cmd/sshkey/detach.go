@@ -44,7 +44,10 @@ func (c *detachCommander) prepare(cmd *naja.Command) error {
 	if err := naja.ExactArgs(1)(cmd, args); err != nil {
 		return err
 	}
-	if err := c.machineKeyTarget.prepare(cmd, args[0]); err != nil {
+	if err := c.validate(args[0]); err != nil {
+		return err
+	}
+	if err := c.api.PrepareGuarded(cmd, yes); err != nil {
 		return err
 	}
 	detail := fmt.Sprintf("Detach SSH key %d from machine %q? It will no longer authorize new SSH connections to that machine.", c.id, c.machineID)

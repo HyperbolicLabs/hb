@@ -144,7 +144,7 @@ func assertNoTemporaryFiles(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() != "config.json" {
+		if entry.Name() != "config.json" && entry.Name() != configLockName {
 			t.Errorf("temporary file left behind: %s", entry.Name())
 		}
 	}

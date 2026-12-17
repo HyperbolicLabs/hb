@@ -435,5 +435,5 @@ func TestVolumeAPIUnauthorized(t *testing.T) {
 	if !hyperbolic.IsUnauthorized(got.err) || got.stdout != "" {
 		t.Fatalf("expected unauthorized API error, got %+v", got)
 	}
-	checkText(t, got.err.Error(), "API rejected the key", "hb account key")
+	checkText(t, got.err.Error(), "API rejected the credential", "hb account key")
 }

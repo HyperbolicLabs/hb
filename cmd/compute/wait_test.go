@@ -61,8 +61,8 @@ func TestWaitStopsOnPermanentError(t *testing.T) {
 	}{
 		{"null", http.StatusOK, `null`, "r_live"},
 		{"not found", http.StatusNotFound, `{"code":"RENTAL_NOT_FOUND","message":"not found"}`, "r_live"},
-		{"unauthorized", http.StatusUnauthorized, `{"code":"UNAUTHORIZED","message":"invalid key"}`, "API rejected the API key"},
-		{"forbidden", http.StatusForbidden, `{"code":"FORBIDDEN","message":"invalid key"}`, "API rejected the API key"},
+		{"unauthorized", http.StatusUnauthorized, `{"code":"UNAUTHORIZED","message":"invalid key"}`, "API rejected the credential"},
+		{"forbidden", http.StatusForbidden, `{"code":"FORBIDDEN","message":"invalid key"}`, "API rejected the credential"},
 		{"ended", http.StatusOK, `{"state":"terminated","rental":{"rentalId":"r_live"}}`, "ended before it accepted SSH"},
 		{"failed", http.StatusOK, `{"state":"active","rental":{"rentalId":"r_live","status":"Failed"}}`, "is Failed, so it will not accept SSH"},
 	} {

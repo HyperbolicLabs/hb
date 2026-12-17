@@ -9,7 +9,9 @@ import (
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 
+	"github.com/HyperbolicLabs/hb/internal/client"
 	"github.com/HyperbolicLabs/hb/internal/rental"
+	auth "github.com/HyperbolicLabs/hb/internal/session"
 	"github.com/HyperbolicLabs/hb/internal/sshcmd"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
@@ -51,8 +53,10 @@ func (w sshWait) wait(parent context.Context, s *session, errw io.Writer, id str
 		switch {
 		case errors.Is(err, rental.ErrEnded):
 			return r, fmt.Errorf("machine %s ended before it accepted SSH: %w", id, err)
+		case errors.Is(err, auth.ErrLoginRequired), errors.Is(err, auth.ErrLoginChanged):
+			return r, client.RequestError(err)
 		case hyperbolic.IsUnauthorized(err):
-			return r, rejectedKeyError(err)
+			return r, rejectedCredentialError(err)
 		case hyperbolic.IsNotFound(err), permanentWaitError(err):
 			return r, err
 		case err != nil:

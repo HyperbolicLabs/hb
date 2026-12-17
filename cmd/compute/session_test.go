@@ -32,7 +32,7 @@ func TestComputeCommandsRejectBadConfigBeforeDoingWork(t *testing.T) {
 			unsafeURL  string
 		}{
 			{"unsafe URL", "refusing plaintext base URL", "http://api.example.test"},
-			{"no key", "compute commands require an API key: run `hb account key set`", ""},
+			{"no credential", "compute commands require a credential: run `hb login`", ""},
 		} {
 			t.Run(tc.name+" "+badConfig.name, func(t *testing.T) {
 				srv := newRentalServer(t)

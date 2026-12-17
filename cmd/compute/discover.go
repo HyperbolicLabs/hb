@@ -13,14 +13,12 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
-const discoverKeyHint = "run `hb account key set`, or set HYPERBOLIC_API_KEY"
-
 const discoverShortDesc = "Find GPUs, compare prices, or watch availability"
 
 const discoverLongDesc = `Find GPUs, compare prices, or watch availability.
 
-Browse without an API key. Use hb account key set to see spot prices if
-your account has spot access. --spot shows reported capacity even if you
+Browse without a credential. Sign in or use an API key to see spot prices
+if your account has spot access. --spot shows reported capacity even if you
 cannot rent it, and the interruption notice when known.
 
 MODEL searches GPU model names, ignoring case. The overview shows the
@@ -94,7 +92,7 @@ func (c *discoverCommander) run(cmd *naja.Command) error {
 }
 
 func (c *discoverCommander) show(ctx context.Context, out, errw io.Writer) error {
-	options, err := c.query.fetch(ctx)
+	options, err := c.query.fetch(ctx, errw)
 	if err != nil {
 		return err
 	}
@@ -138,8 +136,8 @@ func (q *discoverQuery) render(options []rentaloptions.RentalOption) string {
 	if slices.ContainsFunc(options, discoverRentableOnSpot) {
 		return table
 	}
-	hint := "Spot prices need an API key from an account with spot access: " + discoverKeyHint + "."
-	if q.hasKey {
+	hint := "Spot prices require an account with spot access: " + credentialHint + "."
+	if q.hasCredential {
 		hint = "No spot prices: this account does not have spot access, or nothing listed is offered on spot right now."
 	}
 	return table + "\n\n" + ui.Paint(hint, ui.Muted)
@@ -153,8 +151,8 @@ func (q *discoverQuery) renderSpot(options []rentaloptions.RentalOption) string 
 	if slices.ContainsFunc(options, discoverRentableOnSpot) {
 		return table
 	}
-	hint := "Spot prices, and renting on spot, need an API key from an account with spot access: " + discoverKeyHint + "."
-	if q.hasKey {
+	hint := "Spot prices and spot rentals require an account with spot access: " + credentialHint + "."
+	if q.hasCredential {
 		hint = "Reported capacity is not an offer this account can rent."
 	}
 	return table + "\n\n" + ui.Paint(hint, ui.Muted)

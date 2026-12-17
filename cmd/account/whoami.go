@@ -8,8 +8,8 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/command"
 )
 
-const whoamiShortDesc = "Show the user authenticated by the API key"
-const whoamiLongDesc = `Show the profile of the user authenticated by the API key.`
+const whoamiShortDesc = "Show the authenticated user"
+const whoamiLongDesc = `Show the profile of the user authenticated by the current credential.`
 
 type whoamiCommander struct{ command.API }
 

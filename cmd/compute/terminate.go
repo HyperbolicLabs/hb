@@ -62,14 +62,17 @@ func (c *terminateCommander) prepare(cmd *naja.Command) error {
 	if err := c.output.Prepare(cmd); err != nil {
 		return err
 	}
-	if err := c.session.prepare(cmd); err != nil {
+	resolved, err := c.session.resolve(cmd)
+	if err != nil {
 		return err
 	}
 	c.session.styled = !c.output.JSON() && ui.Styled(cmd.ErrOrStderr())
 	if c.confirm == nil || c.output.JSON() {
-		return command.CheckConfirmation(cmd, c.output.JSON(), c.confirmYes)
+		if err := command.CheckConfirmation(cmd, c.output.JSON(), c.confirmYes); err != nil {
+			return err
+		}
 	}
-	return nil
+	return resolved.Ready(cmd.Context())
 }
 
 func (c *terminateCommander) run(cmd *naja.Command, id string) error {

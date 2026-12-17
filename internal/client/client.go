@@ -9,20 +9,32 @@ import (
 	"time"
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
+
+	"github.com/HyperbolicLabs/hb/internal/oidc"
 )
 
 // New builds an SDK client with the CLI's timeout and product token.
 func New(baseURL, apiKey string) (*hyperbolic.Client, error) {
+	return newSDK(baseURL, apiKey, http.DefaultTransport)
+}
+
+func newSDK(baseURL, apiKey string, transport http.RoundTripper) (*hyperbolic.Client, error) {
 	return hyperbolic.NewClient(apiKey,
 		hyperbolic.WithBaseURL(baseURL),
 		hyperbolic.WithUserAgent("hyperbolic-cli"),
-		hyperbolic.WithHTTPClient(&http.Client{Timeout: 15 * time.Second, CheckRedirect: checkRedirect}),
+		hyperbolic.WithHTTPClient(&http.Client{Timeout: 15 * time.Second, CheckRedirect: checkRedirect, Transport: transport}),
 		// Availability calls fan out to providers. The polling loop owns retries.
 		hyperbolic.WithRetryPolicy(hyperbolic.NoRetries()),
 	)
 }
 
-func checkRedirect(_ *http.Request, via []*http.Request) error {
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	// A redirect must not change the destination of an authenticated request.
+	// The session transport adds Authorization after net/http's redirect checks.
+	first := via[0].URL
+	if req.URL.Scheme != first.Scheme || req.URL.Host != first.Host || req.URL.User != nil {
+		return errors.New("refusing to follow a redirect to a different API origin")
+	}
 	// Go can replay a POST on a 307 or 308 even when SDK retries are off.
 	// The first server may have acted, so let the SDK report an unknown outcome.
 	if via[0].Method != http.MethodGet && via[0].Method != http.MethodHead {
@@ -42,6 +54,10 @@ func ValidateBaseURL(raw string) error {
 
 // Unreachable reports whether err means the API could not be reached at all.
 func Unreachable(err error) (host string, cause error, ok bool) {
+	var failure *credentialError
+	if errors.As(err, &failure) || errors.Is(err, oidc.ErrIssuerConnection) {
+		return "", nil, false
+	}
 	var urlErr *url.Error
 	if !errors.As(err, &urlErr) {
 		return "", nil, false

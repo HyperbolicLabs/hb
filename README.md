@@ -24,8 +24,8 @@ Run `hb` for examples, `hb --help` for services and shared resources,
 or `hb compute` to see what you can do with GPU machines.
 
 ```sh
-hb compute discover h100   # compare offers without a key
-hb account key set         # verify and save an API key
+hb compute discover h100   # compare offers without signing in
+hb login                   # sign in, or run hb account key set to use an API key
 hb compute rent h100       # review the price and SSH key before confirming
 hb compute ls              # find your machine ID
 hb compute ssh ID          # replace ID with the machine ID
@@ -34,8 +34,9 @@ hb compute terminate ID    # end billing and delete the local disk
 
 Use `--json` on commands that return data. Progress and prompts go to stderr.
 Run `hb completion --help` for shell setup. Machine ID completion uses your
-API key to list active machines, with a one-second timeout. It never starts,
-connects to or terminates a machine.
+active credential to list machines, with a one-second timeout. It never refreshes
+a sign-in or changes saved credentials. If the access token needs refreshing,
+run `hb compute ls` before trying completion again.
 
 ## See what is available
 
@@ -56,18 +57,52 @@ Use `--min-count N` to explore configurations with at least N GPUs, or
 `--count N` to compare hourly prices **for the whole machine** with exactly
 N GPUs. `--json` includes all matching options and their hourly prices in cents.
 
-`hb compute discover` needs no API key. Add `--api-url http://localhost:8080`, or set
-`HYPERBOLIC_API_URL`, to query a local API. API URLs must use HTTPS; HTTP
-is accepted only for loopback hosts (`localhost`, `127.0.0.1`, or `::1`) so
-API keys are not sent unencrypted over the network.
+`hb compute discover` shows on-demand availability without a credential. Sign
+in or use an API key to see spot prices if your account has spot access.
+If a saved sign-in cannot refresh or the API rejects it with HTTP 401, discovery
+warns on stderr and shows public availability. It does not retry a rejected API
+key or an HTTP 403 anonymously. Other commands that require authentication
+never fall back to anonymous access.
+
+Add `--api-url http://localhost:8080`, or set `HYPERBOLIC_API_URL`, to query a local
+API. API URLs must use HTTPS; HTTP is accepted only on loopback (`localhost`,
+`127.0.0.1`, or `::1`). Only override the API URL with an endpoint you trust:
+`hb` sends the active credential to that endpoint.
+
+## Sign in with a browser
+
+```sh
+hb login                    # open the browser and sign in on this machine
+hb login --device           # display a URL and code for another device
+hb account key              # see which credential is active without revealing it
+hb logout                   # remove the local sign-in and try to revoke it remotely
+```
+
+Browser sign-in uses a local callback with PKCE. Use `--device` over SSH or
+where a browser cannot reach the local callback. `hb` saves and refreshes the
+session in the same private config file used for API keys. Signing in again
+replaces the saved session and attempts to revoke the old refresh token.
+Commands using a saved sign-in stop rather than switch to a different login
+mid-command. Logout removes only the sign-in; it does not remove or revoke an
+API key. Both commands report when an API key remains active. The credential order is
+`HYPERBOLIC_API_KEY`, saved API key, then saved sign-in. Use an API key for
+unattended scripts and CI.
+
+Sign-in defaults to Hyperbolic's public OAuth client on
+`https://clerk.hyperbolic.ai`. `hb` discovers the OAuth endpoints from the
+issuer. To use a different client trusted by the target API, set
+`HYPERBOLIC_OIDC_ISSUER` and `HYPERBOLIC_OIDC_CLIENT_ID` (or `oidcIssuer` and
+`oidcClientID` in the config file). The client must allow offline access and
+register `http://127.0.0.1:<port>/callback` for browser login. `hb` selects a
+free port by default; use `--callback-port <port>` if the client registration
+requires a fixed port. For `--device`, the client must also allow the device
+authorization grant.
 
 ## Save an API key
 
-A key adds spot prices for accounts with access to spot machines.
-
 ```sh
 hb account key set       # verify and save a key at the hidden prompt
-hb account key           # show the source and last 4 characters offline
+hb account key           # show the active credential (API keys show only the last 4 characters)
 hb account key remove    # forget the saved key without revoking it
 ```
 
@@ -90,15 +125,15 @@ compatibility with the original CLI; filesystem errors are reported.
 
 ```sh
 hb account                    # show account command help
-hb account whoami             # show the user authenticated by the API key
+hb account whoami             # show the authenticated user
 hb account balance            # show the credit balance and maximum overdraft
 hb account api-keys           # list remote API key metadata, never the secrets
 hb account balance --json
 ```
 
-Use `hb account key set` or `HYPERBOLIC_API_KEY` to supply a credential.
-These three commands only read from the API; `hb account key` manages the
-local credential.
+Use `hb login`, `hb account key set`, or `HYPERBOLIC_API_KEY` to supply a credential.
+These three commands only read from the API; `hb account key` manages local API keys
+and shows which credential is active.
 All three subcommands accept `--api-url` and `--json`. In JSON, `whoami`
 includes the user's `id` and `email`, `balance` reports `balanceCents` and
 `maxOverdraftCents` in cents (text shows USD), and `api-keys` returns an array
@@ -106,9 +141,10 @@ with metadata such as `publicId`, `last4`, `createdAt`, and `revokedAt`.
 
 ## Manage account SSH public keys
 
-`hb ssh-key` prints help. Its subcommands require an API key and do not change
-which API key `hb` uses. Add only an OpenSSH public key file (usually `.pub`),
-never its private key. Use the numeric key ID printed by `add` or `ls`:
+`hb ssh-key` prints help. Its subcommands require a sign-in or API key and
+do not change which credential `hb` uses. Add only an OpenSSH public key file
+(usually `.pub`), never its private key. Use the numeric key ID printed by `add`
+or `ls`:
 
 ```sh
 hb ssh-key ls --json
@@ -175,7 +211,7 @@ hb compute cp -r "$id":checkpoints ./out
 hb compute terminate "$id"            # asks first; use --yes in scripts
 ```
 
-Renting requires an API key. If you have one saved SSH key, `rent` uses it.
+Renting requires a sign-in or API key. If you have one saved SSH key, `rent` uses it.
 Choose among several with `--ssh-key-id` and the ID from `hb ssh-key ls`, or
 supply a public key file with `--ssh-key`. Review the key and price before
 confirming. If needed, hb saves the public key after confirmation, before
@@ -206,7 +242,7 @@ with `--json`.
 
 ## Network storage volumes
 
-Volume commands require an API key. Use `hb volume` for help and
+Volume commands require a sign-in or API key. Use `hb volume` for help and
 `hb volume options` to see regions, maximum sizes and prices in US cents per
 GB-hour. Then select a region and size explicitly:
 

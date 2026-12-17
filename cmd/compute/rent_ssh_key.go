@@ -8,6 +8,7 @@ import (
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 
+	"github.com/HyperbolicLabs/hb/internal/client"
 	"github.com/HyperbolicLabs/hb/internal/sshkey"
 )
 
@@ -85,7 +86,7 @@ func (c *rentCommander) authorizeSSHKey(ctx context.Context, key rentSSHKey) (in
 		Name: hyperbolic.Ptr("added by hb"), PublicKey: c.publicKey.Canonical,
 	})
 	if err != nil {
-		err = sshkey.CreateError(err)
+		err = client.RequestError(sshkey.CreateError(err))
 	} else if saved == nil || saved.ID <= 0 {
 		err = fmt.Errorf("API acknowledged the SSH key without a valid ID: %w", hyperbolic.ErrOutcomeUnknown)
 	}

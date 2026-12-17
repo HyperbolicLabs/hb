@@ -8,6 +8,8 @@ import (
 
 	"github.com/HyperbolicLabs/hb/cmd/account"
 	"github.com/HyperbolicLabs/hb/cmd/compute"
+	"github.com/HyperbolicLabs/hb/cmd/login"
+	"github.com/HyperbolicLabs/hb/cmd/logout"
 	"github.com/HyperbolicLabs/hb/cmd/sshkey"
 	"github.com/HyperbolicLabs/hb/cmd/version"
 	"github.com/HyperbolicLabs/hb/cmd/volume"
@@ -20,10 +22,12 @@ const rootShortDesc = "The Hyperbolic CLI"
 
 const rootEnvironment = `
 Environment:
-  HYPERBOLIC_API_KEY  Overrides the key saved by hb account key set.
-  HYPERBOLIC_API_URL  Default for --api-url.
-  NO_COLOR            Print plain output with no colors or borders.
-  CLICOLOR_FORCE      Style output even when it is not a terminal.`
+  HYPERBOLIC_API_KEY         Overrides a saved API key or sign-in.
+  HYPERBOLIC_API_URL         Default for --api-url.
+  HYPERBOLIC_OIDC_ISSUER     Sign-in issuer hb login uses.
+  HYPERBOLIC_OIDC_CLIENT_ID  OAuth client ID hb login uses.
+  NO_COLOR                   Print plain output with no colors or borders.
+  CLICOLOR_FORCE             Style output even when it is not a terminal.`
 
 // NewRootCmd creates the root Naja command for the hb Hyperbolic CLI.
 func NewRootCmd() *naja.Command {
@@ -41,7 +45,7 @@ func NewRootCmd() *naja.Command {
 	root.SetVersionTemplate("{{.Version}}\n")
 
 	command.AddGroup(root, "Services", compute.NewComputeCmd())
-	command.AddGroup(root, "Access and resources", account.NewAccountCmd(), sshkey.NewSSHKeyCmd(), volume.NewVolumeCmd())
+	command.AddGroup(root, "Access and resources", account.NewAccountCmd(), login.NewLoginCmd(), logout.NewLogoutCmd(), sshkey.NewSSHKeyCmd(), volume.NewVolumeCmd())
 	command.AddGroup(root, "CLI", version.NewVersionCmd())
 	root.SetHelpCommandGroupID("CLI")
 	root.SetCompletionCommandGroupID("CLI")

@@ -159,7 +159,7 @@ func TestDiscover(t *testing.T) {
 		want     string
 		wantErr  string
 	}{
-		{name: "table and a hint about spot without a key", response: []api.RentalOption{discoverH100Single}, want: "Spot prices need an API key"},
+		{name: "table and a hint about spot without a key", response: []api.RentalOption{discoverH100Single}, want: "Spot prices require an account with spot access"},
 		{name: "tells a caller with a key that nothing is on spot for them", response: []api.RentalOption{discoverH100Single}, key: "secret", want: "No spot prices: this account"},
 		{name: "per-GPU price when spot is offered", response: []api.RentalOption{spot}, key: "secret", want: "$1.29"},
 		{name: "filters", response: []api.RentalOption{discoverH100Single, discoverRTXEight}, args: []string{"--gpu", "rtx", "--json"}, want: `"gpuType": "rtx-6000-pro"`},

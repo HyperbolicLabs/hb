@@ -13,8 +13,10 @@ import (
 	"github.com/naja-go/naja"
 
 	"github.com/HyperbolicLabs/hb/internal/client"
+	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/config"
 	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
+	auth "github.com/HyperbolicLabs/hb/internal/session"
 	"github.com/HyperbolicLabs/hb/internal/ui"
 )
 
@@ -36,8 +38,8 @@ type discoverQuery struct {
 	interval time.Duration
 
 	minimumInterval time.Duration
-	client          *hyperbolic.Client
-	hasKey          bool
+	resolved        client.Resolved
+	hasCredential   bool
 	styled          bool
 }
 
@@ -98,31 +100,63 @@ func (q *discoverQuery) prepare(cmd *naja.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	q.apiURL = apiURL
-	if err := client.ValidateBaseURL(q.apiURL); err != nil {
-		return fmt.Errorf("not a valid API URL: %w", err)
-	}
-	key, _, err := config.APIKey()
+	resolved, err := client.Resolve(apiURL, client.AuthOptional)
 	if err != nil {
 		return err
 	}
-	q.client, err = client.New(q.apiURL, key)
-	if err != nil {
-		return err
-	}
-	q.hasKey = key != ""
+	q.apiURL, q.resolved = apiURL, resolved
+	q.hasCredential = !resolved.Anonymous
 	q.styled = !q.json && ui.Styled(cmd.OutOrStdout())
 	return nil
 }
 
+// list is the only public GET that can fall back to anonymous access. Never
+// retry an API key, a permissions failure (403), or a changed login.
+func (q *discoverQuery) list(ctx context.Context, errw io.Writer) ([]rentaloptions.RentalOption, error) {
+	var options []rentaloptions.RentalOption
+	err := q.resolved.Ready(ctx)
+	if err == nil {
+		options, err = rentaloptions.List(ctx, q.resolved.Client)
+	}
+	if err == nil {
+		q.hasCredential = !q.resolved.Anonymous
+		return options, nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	permanent := errors.Is(err, auth.ErrLoginRequired) || hyperbolic.StatusCode(err) == 401
+	if !q.resolved.UsesSession() || (!permanent && !errors.Is(err, auth.ErrRefresh)) {
+		if !q.resolved.Anonymous && hyperbolic.IsUnauthorized(err) {
+			return nil, command.APIError("list GPU options", err)
+		}
+		return nil, err
+	}
+	public, err := client.New(q.apiURL, "")
+	if err != nil {
+		return nil, err
+	}
+	// Stay public after rejection. On a transient issuer outage, try the
+	// original login again next poll without warning on every iteration.
+	if permanent {
+		q.resolved = client.Resolved{Client: public, Anonymous: true}
+	}
+	if q.hasCredential {
+		msg := "Could not refresh the saved sign-in; showing public availability without account pricing."
+		if permanent {
+			msg = "Saved sign-in rejected; showing public availability without account pricing. Run `hb login` to sign in again."
+		}
+		_, _ = fmt.Fprintln(errw, msg)
+	}
+	q.hasCredential = false
+	return rentaloptions.List(ctx, public)
+}
+
 // fetch returns the rental options that match the filter.
-func (q *discoverQuery) fetch(ctx context.Context) ([]rentaloptions.RentalOption, error) {
+func (q *discoverQuery) fetch(ctx context.Context, errw io.Writer) ([]rentaloptions.RentalOption, error) {
 	var options []rentaloptions.RentalOption
 	load := func(ctx context.Context) (err error) {
-		options, err = rentaloptions.List(ctx, q.client)
-		if q.hasKey && hyperbolic.IsUnauthorized(err) {
-			return fmt.Errorf("API rejected the API key (HTTP %d); run `hb account key` to see which key is in use: %w", hyperbolic.StatusCode(err), err)
-		}
+		options, err = q.list(ctx, errw)
 		return err
 	}
 	var err error
@@ -153,6 +187,9 @@ func pollDiscover(ctx context.Context, interval time.Duration, errw io.Writer, f
 		if err := fn(ctx); err != nil {
 			if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 				return nil
+			}
+			if errors.Is(err, auth.ErrLoginChanged) || hyperbolic.IsUnauthorized(err) {
+				return err
 			}
 			_, _ = fmt.Fprintf(errw, "%v; retrying in %s\n", err, interval)
 		}

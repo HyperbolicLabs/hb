@@ -53,7 +53,7 @@ func (c *deleteCommander) prepare(cmd *naja.Command) error {
 	if err != nil {
 		return err
 	}
-	if err := c.api.Prepare(cmd); err != nil {
+	if err := c.api.PrepareGuarded(cmd, yes); err != nil {
 		return err
 	}
 	c.params = hyperbolic.TerminateStorageVolumeParams{StorageVolumeID: id}

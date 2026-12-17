@@ -213,8 +213,8 @@ func TestAccountUnauthorized(t *testing.T) {
 	srv := hyperbolictest.NewServer(t)
 	setAccountEnv(t, "incorrect-fixture-key")
 	out, _, err := runAccount(t, "balance", "--api-url", srv.URL, "--json")
-	if !hyperbolic.IsUnauthorized(err) || !strings.Contains(err.Error(), "API rejected the key (HTTP 401)") {
-		t.Errorf("error = %v; want wrapped unauthorized error and a key hint", err)
+	if !hyperbolic.IsUnauthorized(err) || !strings.Contains(err.Error(), "API rejected the credential (HTTP 401)") {
+		t.Errorf("error = %v; want wrapped unauthorized error and a credential hint", err)
 	}
 	if out != "" {
 		t.Errorf("stdout on API error = %q; want none", out)

@@ -46,6 +46,15 @@ func (a *Output) AddFlags(cmd *naja.Command) {
 
 // Prepare validates output and the endpoint before loading credentials.
 func (a *API) Prepare(cmd *naja.Command) error {
+	return a.prepare(cmd, false)
+}
+
+// PrepareGuarded rejects noninteractive writes before redeeming a refresh token.
+func (a *API) PrepareGuarded(cmd *naja.Command, yes bool) error {
+	return a.prepare(cmd, !yes)
+}
+
+func (a *API) prepare(cmd *naja.Command, needsPrompt bool) error {
 	a.URL, a.Client = "", nil
 	if err := a.Output.Prepare(cmd); err != nil {
 		return err
@@ -54,20 +63,19 @@ func (a *API) Prepare(cmd *naja.Command) error {
 	if err != nil {
 		return err
 	}
-	if err := client.ValidateBaseURL(baseURL); err != nil {
-		return fmt.Errorf("not a valid API URL: %w", err)
-	}
-	key, _, err := config.APIKey()
+	resolved, err := client.Resolve(baseURL, client.AuthRequired)
 	if err != nil {
 		return err
 	}
-	if key == "" {
-		return errors.New("no API key; run `hb account key set` or set HYPERBOLIC_API_KEY")
+	if needsPrompt {
+		if err := CheckConfirmation(cmd, a.JSON(), false); err != nil {
+			return err
+		}
 	}
-	a.Client, err = client.New(baseURL, key)
-	if err != nil {
+	if err := resolved.Ready(cmd.Context()); err != nil {
 		return err
 	}
+	a.Client = resolved.Client
 	a.URL = baseURL
 	return nil
 }
@@ -102,16 +110,34 @@ func WriteJSON(cmd *naja.Command, result any) error {
 	return enc.Encode(result)
 }
 
+// ActiveKeyNotice explains why signing in or out did not change the active credential.
+func ActiveKeyNotice() string {
+	_, source, err := config.APIKey()
+	if err != nil {
+		return "\nCould not check the active credential; run `hb account key`."
+	}
+	switch source {
+	case config.SourceEnv:
+		return "\nHYPERBOLIC_API_KEY is still active and takes priority over any saved sign-in."
+	case config.SourceFile:
+		return "\nYour saved API key is still active and takes priority over any saved sign-in. Use `hb account key remove` to forget it."
+	default:
+		return ""
+	}
+}
+
 // APIError adds a command-specific hint without losing the SDK error chain.
 func APIError(action string, err error) error {
+	err = client.RequestError(err)
 	if hyperbolic.IsUnauthorized(err) {
-		return fmt.Errorf("%s: API rejected the key (HTTP %d); run `hb account key` to see which key is in use: %w", action, hyperbolic.StatusCode(err), err)
+		return fmt.Errorf("%s: API rejected the credential (HTTP %d); run `hb account key` to see which credential is in use: %w", action, hyperbolic.StatusCode(err), err)
 	}
 	return fmt.Errorf("%s: %w", action, err)
 }
 
 // MutationError tells a user how to check an ambiguous write instead of retrying.
 func MutationError(action string, err error, reconcile string) error {
+	err = client.RequestError(err)
 	if hyperbolic.IsOutcomeUnknown(err) {
 		return fmt.Errorf("%s may have taken effect; %s before trying again: %w", action, reconcile, err)
 	}

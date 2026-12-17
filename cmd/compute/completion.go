@@ -8,6 +8,8 @@ import (
 
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/client"
+	"github.com/HyperbolicLabs/hb/internal/config"
 	"github.com/HyperbolicLabs/hb/internal/rental"
 )
 
@@ -19,13 +21,17 @@ func completeMachineID(cmd *naja.Command, args []string, prefix string) ([]naja.
 	if len(args) != 0 {
 		return nil, directive
 	}
-	s := session{apiURL: cmd.Flags().Lookup("api-url").Value.String()}
-	if err := s.prepare(cmd); err != nil {
+	apiURL, err := config.ResolveAPIURL(cmd, cmd.Flags().Lookup("api-url").Value.String())
+	if err != nil {
+		return nil, directive
+	}
+	resolved, err := client.Resolve(apiURL, client.AuthCachedOnly)
+	if err != nil {
 		return nil, directive
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), time.Second)
 	defer cancel()
-	active, err := rental.Active(ctx, s.client)
+	active, err := rental.Active(ctx, resolved.Client)
 	if err != nil {
 		return nil, directive
 	}

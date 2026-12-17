@@ -27,33 +27,38 @@ func (s *session) addFlags(cmd *naja.Command) {
 	config.AddAPIURLFlag(cmd, &s.apiURL)
 }
 
-// prepare validates the API URL before reading the key.
+// prepare validates the API URL before loading credentials.
 func (s *session) prepare(cmd *naja.Command) error {
-	apiURL, err := config.ResolveAPIURL(cmd, s.apiURL)
+	resolved, err := s.resolve(cmd)
 	if err != nil {
 		return err
 	}
-	if err := client.ValidateBaseURL(apiURL); err != nil {
-		return fmt.Errorf("not a valid API URL: %w", err)
-	}
-	s.apiURL = apiURL
-	key, _, err := config.APIKey()
-	if err != nil {
-		return err
-	}
-	if key == "" {
-		return errors.New("compute commands require an API key: run `hb account key set`, or set HYPERBOLIC_API_KEY")
-	}
-	s.client, err = client.New(apiURL, key)
-	return err
+	return resolved.Ready(cmd.Context())
 }
 
-// call runs an API action, with a spinner and an unauthorized-key hint.
+func (s *session) resolve(cmd *naja.Command) (client.Resolved, error) {
+	s.client = nil
+	apiURL, err := config.ResolveAPIURL(cmd, s.apiURL)
+	if err != nil {
+		return client.Resolved{}, err
+	}
+	resolved, err := client.Resolve(apiURL, client.AuthRequired)
+	if errors.Is(err, client.ErrNoCredential) {
+		return client.Resolved{}, errors.New("compute commands require a credential: " + credentialHint)
+	}
+	if err != nil {
+		return client.Resolved{}, err
+	}
+	s.apiURL, s.client = apiURL, resolved.Client
+	return resolved, nil
+}
+
+// call runs an API action, with a spinner and an unauthorized-credential hint.
 func (s *session) call(ctx context.Context, title string, fn func(context.Context) error) error {
 	wrapped := func(ctx context.Context) error {
-		err := fn(ctx)
+		err := client.RequestError(fn(ctx))
 		if hyperbolic.IsUnauthorized(err) {
-			return rejectedKeyError(err)
+			return rejectedCredentialError(err)
 		}
 		return err
 	}
@@ -63,8 +68,8 @@ func (s *session) call(ctx context.Context, title string, fn func(context.Contex
 	return wrapped(ctx)
 }
 
-func rejectedKeyError(err error) error {
-	return fmt.Errorf("API rejected the API key (HTTP %d); run `hb account key` to see which key is in use: %w", hyperbolic.StatusCode(err), err)
+func rejectedCredentialError(err error) error {
+	return fmt.Errorf("API rejected the credential (HTTP %d); run `hb account key` to see which credential is in use: %w", hyperbolic.StatusCode(err), err)
 }
 
 // get looks up a rental by ID.
