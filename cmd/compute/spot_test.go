@@ -19,30 +19,13 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/config"
 )
 
-// spotOption adds spot fields as raw JSON until hyperbolic-go#34 models them.
-func spotOption(t *testing.T, vm hyperbolic.VirtualMachineOption, spotCents float64, spotAvailable int, spotOnly bool) hyperbolic.RentalOption {
-	t.Helper()
-	data, err := json.Marshal(hyperbolictest.VirtualMachineOption(vm))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var fields map[string]any
-	if err := json.Unmarshal(data, &fields); err != nil {
-		t.Fatal(err)
-	}
-	fields["supportsSpot"] = true
-	fields["spotOnly"] = spotOnly
-	fields["spotCostPerHourCents"] = spotCents
-	fields["spotAvailable"] = spotAvailable
-	fields["spotNoticeSeconds"] = 300
-	if data, err = json.Marshal(fields); err != nil {
-		t.Fatal(err)
-	}
-	var option hyperbolic.RentalOption
-	if err := option.UnmarshalJSON(data); err != nil {
-		t.Fatal(err)
-	}
-	return option
+func spotOption(vm hyperbolic.VirtualMachineOption, spotCents float64, spotAvailable int, spotOnly bool) hyperbolic.RentalOption {
+	vm.SupportsSpot = true
+	vm.SpotOnly = hyperbolic.Ptr(spotOnly)
+	vm.SpotCostPerHourCents = hyperbolic.Ptr(spotCents)
+	vm.SpotAvailable = hyperbolic.Ptr(spotAvailable)
+	vm.SpotNoticeSeconds = hyperbolic.Ptr(300)
+	return hyperbolictest.VirtualMachineOption(vm)
 }
 
 // recordTerms records the termType of each create; the fake keeps no bodies.
@@ -82,8 +65,8 @@ func TestRentSpotRentsTheCheapestSpotOption(t *testing.T) {
 	srv := newRentalServer(t)
 	srv.SetRentalOptions(
 		hyperbolictest.VirtualMachineOption(hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 200, Region: "us-central-1", GPUType: "h100", GPUCount: 1}),
-		spotOption(t, hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 250, Region: "us-east-1", GPUType: "h100", GPUCount: 1}, 90, 0, true),
-		spotOption(t, hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 300, Region: "ca-east-1", GPUType: "h100", GPUCount: 1}, 150, 4, false),
+		spotOption(hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 250, Region: "us-east-1", GPUType: "h100", GPUCount: 1}, 90, 0, true),
+		spotOption(hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 300, Region: "ca-east-1", GPUType: "h100", GPUCount: 1}, 150, 4, false),
 	)
 	terms := recordTerms(t, srv)
 
@@ -128,7 +111,7 @@ func TestRentSpotWithNoCapacityRentsNothing(t *testing.T) {
 
 func TestRentSpotExplainsARefusal(t *testing.T) {
 	srv := newRentalServer(t)
-	srv.SetRentalOptions(spotOption(t, hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 300, Region: "us-central-1", GPUType: "h100", GPUCount: 1}, 150, 4, false))
+	srv.SetRentalOptions(spotOption(hyperbolic.VirtualMachineOption{Enabled: true, CostPerHourCents: 300, Region: "us-central-1", GPUType: "h100", GPUCount: 1}, 150, 4, false))
 	srv.InjectFault(hyperbolictest.Fault{Method: http.MethodPost, Path: hyperbolictest.PathRentals, Status: http.StatusBadRequest, Code: "SPOT_RENTAL_UNAVAILABLE"})
 	got := runCompute(context.Background(), fastRent(), "h100", "--yes", "--spot")
 	if got.err == nil || !strings.Contains(got.err.Error(), "spot request refused; run `hb compute discover h100 --count 1 --spot`") {

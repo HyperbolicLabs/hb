@@ -19,8 +19,8 @@ import (
 
 const showShortDesc = "Show details for a machine"
 
-const showLongDesc = `Show details for an active or ended machine by ID.
-Storage volumes are billed separately.`
+const showLongDesc = `Show details for an active or ended machine by ID, including spot
+interruption details when reported. Storage volumes are billed separately.`
 
 type showCommander struct {
 	session session
@@ -95,7 +95,7 @@ func (c *showCommander) run(cmd *naja.Command, id string) error {
 			return fmt.Errorf("machine %q: %w", id, err)
 		}
 		text = endedMachineDetails(ended.Rental, id)
-		next = "See active machines: hb compute ls"
+		next = "See ended machines: hb compute history    See active machines: hb compute ls"
 	default:
 		return fmt.Errorf("machine %q: API sent a lookup state this CLI does not understand: %q", id, state)
 	}
@@ -118,10 +118,19 @@ func activeMachineDetails(r hyperbolic.RentalWithStatus, id string) (text, next 
 	if at, err := r.SpotInterruptAt.Get(); err == nil && !at.IsZero() {
 		fmt.Fprintf(&detail, "\nSpot interruption scheduled: %s", at.UTC().Format(time.RFC3339))
 	}
+	if notice, err := r.SpotNoticeSeconds.Get(); err == nil && notice >= 0 {
+		fmt.Fprintf(&detail, "\nSpot notice promised: %s", time.Duration(notice)*time.Second)
+	}
+	if r.EthernetVariant.GetOrEmpty() == hyperbolic.EthernetVariantShared {
+		detail.WriteString("\nNetwork: ethernet (shared)")
+	}
 	if n := max(len(r.Nodes), len(r.SSHEndpoints)); n > 0 {
 		fmt.Fprintf(&detail, "\nNodes: %d", n)
 		for i, node := range r.Nodes {
 			fmt.Fprintf(&detail, "\n  Node %d: %d GPU(s), %d GB RAM, %d GB storage", i, node.GPUCount, node.RAMGb, node.StorageGb)
+			if path := node.ScratchMountPath.GetOrEmpty(); path != "" {
+				fmt.Fprintf(&detail, " (local scratch: %s)", path)
+			}
 		}
 	} else {
 		detail.WriteString("\nNodes: not reported")
@@ -132,6 +141,9 @@ func activeMachineDetails(r hyperbolic.RentalWithStatus, id string) (text, next 
 		detail.WriteString("\nSSH endpoints:")
 		for i, endpoint := range r.SSHEndpoints {
 			fmt.Fprintf(&detail, "\n  Node %d: %s@%s", i, endpoint.User, net.JoinHostPort(endpoint.Host, strconv.Itoa(endpoint.Port)))
+			if hostname := endpoint.Hostname.GetOrEmpty(); hostname != "" {
+				fmt.Fprintf(&detail, " (DNS: %s)", hostname)
+			}
 		}
 	}
 
@@ -152,7 +164,7 @@ func activeMachineDetails(r hyperbolic.RentalWithStatus, id string) (text, next 
 	return detail.String(), next
 }
 
-func endedMachineDetails(r hyperbolic.HistoricalRental, id string) string {
+func endedMachineDetails(r hyperbolic.TerminatedRental, id string) string {
 	// The SDK doesn't document the units of TotalCost. Keep it in raw JSON only.
 	var detail strings.Builder
 	state := string(r.Status)
@@ -167,6 +179,14 @@ func endedMachineDetails(r hyperbolic.HistoricalRental, id string) string {
 	}
 	if reason := r.TerminationReason.GetOrEmpty(); reason != "" {
 		fmt.Fprintf(&detail, "\nReason: %s", reason)
+	}
+	if interruption, err := r.SpotInterruption.Get(); err == nil {
+		if at := interruption.InterruptAt; !at.IsZero() {
+			fmt.Fprintf(&detail, "\nSpot interruption scheduled for: %s", at.UTC().Format(time.RFC3339))
+		}
+		if at := interruption.InterruptedAt.GetOrEmpty(); !at.IsZero() {
+			fmt.Fprintf(&detail, "\nSpot interruption occurred at: %s", at.UTC().Format(time.RFC3339))
+		}
 	}
 	return detail.String()
 }

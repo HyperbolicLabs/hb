@@ -15,16 +15,28 @@ import (
 // ErrEnded matches the error Get returns for a rental that has been terminated.
 var ErrEnded = errors.New("machine has ended")
 
-// Active lists every active rental, reading all pages.
-func Active(ctx context.Context, client *hyperbolic.Client) ([]hyperbolic.RentalWithStatus, error) {
+// Active lists every active rental matching term (nil for all), reading all pages.
+func Active(ctx context.Context, client *hyperbolic.Client, term *hyperbolic.TermType) ([]hyperbolic.RentalWithStatus, error) {
 	rentals := []hyperbolic.RentalWithStatus{}
-	for r, err := range client.Rentals.ListActiveAll(ctx, hyperbolic.ListActiveRentalsParams{}) {
+	for r, err := range client.Rentals.ListActiveAll(ctx, hyperbolic.ListActiveRentalsParams{TermType: term}) {
 		if err != nil {
 			return nil, fmt.Errorf("active machines: %w", err)
 		}
 		rentals = append(rentals, r)
 	}
 	return rentals, nil
+}
+
+// History fetches one page of ended rentals, most recently terminated first.
+func History(ctx context.Context, client *hyperbolic.Client, params hyperbolic.ListRentalHistoryParams) (*hyperbolic.RentalHistoryPage, error) {
+	page, err := client.Rentals.ListHistory(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("machine history: %w", err)
+	}
+	if page.Items == nil {
+		page.Items = []hyperbolic.HistoricalRental{}
+	}
+	return page, nil
 }
 
 // ValidateID accepts opaque rental IDs, but not blanks or control characters.
@@ -79,7 +91,8 @@ type Term struct {
 	HasHourlyRate    bool
 }
 
-// CurrentTerm reads the raw term JSON until hyperbolic-go#34 adds SpotTerm.
+// CurrentTerm reads the raw union to distinguish an absent rate from zero
+// and display terms this SDK version does not yet model.
 func CurrentTerm(term hyperbolic.RentalTerm) (Term, error) {
 	var fields struct {
 		Type             string   `json:"termType"`

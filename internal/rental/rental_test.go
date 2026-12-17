@@ -34,7 +34,7 @@ func TestGetAndActive(t *testing.T) {
 	if err != nil || r.RentalID != id || r.Status != hyperbolic.RentalStatusPending {
 		t.Fatalf("Get() = %+v, %v", r, err)
 	}
-	all, err := Active(ctx, client)
+	all, err := Active(ctx, client, nil)
 	if err != nil || len(all) != 1 {
 		t.Fatalf("Active() = %d machines, %v", len(all), err)
 	}
@@ -47,7 +47,7 @@ func TestGetAndActive(t *testing.T) {
 	if _, err := Get(ctx, client, "rnt_missing"); !hyperbolic.IsNotFound(err) || !strings.Contains(err.Error(), hint) {
 		t.Errorf("Get(missing) = %v; want a not-found error with %q", err, hint)
 	}
-	all, err = Active(ctx, client)
+	all, err = Active(ctx, client, nil)
 	if err != nil || len(all) != 0 || all == nil {
 		t.Errorf("Active() after ending = %#v, %v; want an empty list", all, err)
 	}
@@ -65,9 +65,8 @@ func TestValidateID(t *testing.T) {
 }
 
 func TestCurrentTermReadsSpot(t *testing.T) {
-	// The SDK's union has no spot variant, which is why CurrentTerm reads raw JSON.
 	var term hyperbolic.RentalTerm
-	if err := json.Unmarshal([]byte(`{"termType":"spot","costPerHour":1032,"effectiveAt":"2026-12-10T00:00:00Z"}`), &term); err != nil {
+	if err := term.FromSpotTerm(hyperbolic.SpotTerm{CostPerHour: 1032}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := CurrentTerm(term)
