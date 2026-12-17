@@ -48,7 +48,7 @@ func (s *session) prepare(cmd *naja.Command) error {
 // call runs an API action, with a spinner and an unauthorized-credential hint.
 func (s *session) call(ctx context.Context, title string, fn func(context.Context) error) error {
 	wrapped := func(ctx context.Context) error {
-		err := fn(ctx)
+		err := client.RequestError(fn(ctx))
 		if hyperbolic.IsUnauthorized(err) {
 			return rejectedCredentialError(err)
 		}

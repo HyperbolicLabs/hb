@@ -9,6 +9,8 @@ import (
 	"time"
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
+
+	"github.com/HyperbolicLabs/hb/internal/oidc"
 )
 
 // New builds an SDK client with the CLI's timeout and product token.
@@ -52,6 +54,10 @@ func ValidateBaseURL(raw string) error {
 
 // Unreachable reports whether err means the API could not be reached at all.
 func Unreachable(err error) (host string, cause error, ok bool) {
+	var failure *credentialError
+	if errors.As(err, &failure) || errors.Is(err, oidc.ErrIssuerConnection) {
+		return "", nil, false
+	}
 	var urlErr *url.Error
 	if !errors.As(err, &urlErr) {
 		return "", nil, false

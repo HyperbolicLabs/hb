@@ -35,6 +35,9 @@ type Endpoints struct {
 	DeviceEndpoint        string `json:"device_authorization_endpoint"`
 }
 
+// ErrIssuerConnection distinguishes OAuth transport failures from API outages.
+var ErrIssuerConnection = errors.New("reaching the sign-in issuer")
+
 // Client talks to one issuer with the CLI's public client ID.
 type Client struct {
 	clientID string
@@ -88,9 +91,10 @@ func (c *Client) Discover(ctx context.Context, issuer string) (Endpoints, error)
 	if err != nil {
 		return Endpoints{}, err
 	}
+	req.Header.Set("User-Agent", "hyperbolic-cli")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return Endpoints{}, fmt.Errorf("reaching the sign-in issuer: %w", err)
+		return Endpoints{}, fmt.Errorf("%w: %w", ErrIssuerConnection, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
@@ -252,9 +256,10 @@ func (c *Client) postForm(ctx context.Context, endpoint string, form url.Values,
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "hyperbolic-cli")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("reaching the sign-in issuer: %w", err)
+		return fmt.Errorf("%w: %w", ErrIssuerConnection, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))

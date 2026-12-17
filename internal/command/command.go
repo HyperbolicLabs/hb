@@ -98,6 +98,7 @@ func WriteJSON(cmd *naja.Command, result any) error {
 
 // APIError adds a command-specific hint without losing the SDK error chain.
 func APIError(action string, err error) error {
+	err = client.RequestError(err)
 	if hyperbolic.IsUnauthorized(err) {
 		return fmt.Errorf("%s: API rejected the credential (HTTP %d); run `hb account key` to see which credential is in use: %w", action, hyperbolic.StatusCode(err), err)
 	}
@@ -106,6 +107,7 @@ func APIError(action string, err error) error {
 
 // MutationError tells a user how to check an ambiguous write instead of retrying.
 func MutationError(action string, err error, reconcile string) error {
+	err = client.RequestError(err)
 	if hyperbolic.IsOutcomeUnknown(err) {
 		return fmt.Errorf("%s may have taken effect; %s before trying again: %w", action, reconcile, err)
 	}

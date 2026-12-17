@@ -16,6 +16,7 @@ import (
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/client"
 	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/rental"
 	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
@@ -362,7 +363,7 @@ func (c *rentCommander) create(ctx context.Context, option rentaloptions.RentalO
 	}
 	created, err := c.session.client.Rentals.Create(ctx, params)
 	if err != nil {
-		return "", nil, err
+		return "", nil, client.RequestError(err)
 	}
 	if created == nil || created.RentalID == "" {
 		return "", nil, fmt.Errorf("API acknowledged the create without a machine ID: %w", hyperbolic.ErrOutcomeUnknown)

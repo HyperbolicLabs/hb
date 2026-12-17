@@ -30,7 +30,7 @@ func main() {
 	if errors.As(err, &coded) && coded.ExitCode() > 0 {
 		os.Exit(coded.ExitCode())
 	}
-	if hyperbolic.IsOutcomeUnknown(err) {
+	if hyperbolic.IsOutcomeUnknown(client.RequestError(err)) {
 		ui.Fail(os.Stderr, err.Error(), "")
 		os.Exit(3)
 	}
