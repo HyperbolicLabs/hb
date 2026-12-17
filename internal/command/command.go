@@ -46,6 +46,15 @@ func (a *Output) AddFlags(cmd *naja.Command) {
 
 // Prepare validates output and the endpoint before loading credentials.
 func (a *API) Prepare(cmd *naja.Command) error {
+	return a.prepare(cmd, false)
+}
+
+// PrepareGuarded rejects noninteractive writes before redeeming a refresh token.
+func (a *API) PrepareGuarded(cmd *naja.Command, yes bool) error {
+	return a.prepare(cmd, !yes)
+}
+
+func (a *API) prepare(cmd *naja.Command, needsPrompt bool) error {
 	a.URL, a.Client = "", nil
 	if err := a.Output.Prepare(cmd); err != nil {
 		return err
@@ -54,14 +63,19 @@ func (a *API) Prepare(cmd *naja.Command) error {
 	if err != nil {
 		return err
 	}
-	sdk, hasCredential, err := client.Resolve(baseURL)
+	resolved, err := client.Resolve(baseURL, client.AuthRequired)
 	if err != nil {
 		return err
 	}
-	if !hasCredential {
-		return errors.New("no credential; run `hb login` (or `hb account key set`, or set HYPERBOLIC_API_KEY)")
+	if needsPrompt {
+		if err := CheckConfirmation(cmd, a.JSON(), false); err != nil {
+			return err
+		}
 	}
-	a.Client = sdk
+	if err := resolved.Ready(cmd.Context()); err != nil {
+		return err
+	}
+	a.Client = resolved.Client
 	a.URL = baseURL
 	return nil
 }

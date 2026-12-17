@@ -78,6 +78,17 @@ func TestIssuerOutageIsNotAnAPIOutage(t *testing.T) {
 	if _, _, ok := client.Unreachable(err); ok || !errors.Is(err, session.ErrRefresh) {
 		t.Fatalf("expected an issuer error, not an API outage: %v", err)
 	}
+	public := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Error("unexpected credential on anonymous request")
+		}
+		_, _ = fmt.Fprint(w, `[]`)
+	}))
+	defer public.Close()
+	out, diagnostic, err := runAuth(t, "compute", "discover", "--json", "--api-url", public.URL)
+	if err != nil || strings.TrimSpace(out) != "[]" || !strings.Contains(diagnostic, "public availability") {
+		t.Fatalf("public discovery during outage: %q, %q, %v", out, diagnostic, err)
+	}
 	if saved, err := config.LoadSession(); err != nil || saved == nil {
 		t.Fatalf("issuer outage lost the saved session: %v", err)
 	}

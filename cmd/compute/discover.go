@@ -92,7 +92,7 @@ func (c *discoverCommander) run(cmd *naja.Command) error {
 }
 
 func (c *discoverCommander) show(ctx context.Context, out, errw io.Writer) error {
-	options, err := c.query.fetch(ctx)
+	options, err := c.query.fetch(ctx, errw)
 	if err != nil {
 		return err
 	}

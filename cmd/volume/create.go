@@ -76,7 +76,7 @@ func (c *createCommander) prepare(cmd *naja.Command) error {
 	if err := validateLabel(label); err != nil {
 		return err
 	}
-	if err := c.api.Prepare(cmd); err != nil {
+	if err := c.api.PrepareGuarded(cmd, yes); err != nil {
 		return err
 	}
 	c.params = hyperbolic.CreateStorageVolumeParams{Label: label, Region: region, SizeInGb: c.sizeGB}

@@ -36,10 +36,11 @@ func TestSessionNeverReplaysMutationOrFollowsCrossOriginRedirect(t *testing.T) {
 	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
 		t.Fatal(err)
 	}
-	c, found, err := Resolve(api.URL)
-	if err != nil || !found {
+	resolved, err := Resolve(api.URL, AuthRequired)
+	if err != nil || !resolved.UsesSession() {
 		t.Fatalf("Resolve() found no credential: %v", err)
 	}
+	c := resolved.Client
 	if _, err := c.Rentals.Create(t.Context(), hyperbolic.CreateRentalParams{}); !hyperbolic.IsUnauthorized(err) {
 		t.Errorf("Create() = %v, want unauthorized", err)
 	}

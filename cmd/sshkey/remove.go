@@ -49,7 +49,7 @@ func (c *removeCommander) prepare(cmd *naja.Command) error {
 		return err
 	}
 	c.id = id
-	if err := c.api.Prepare(cmd); err != nil {
+	if err := c.api.PrepareGuarded(cmd, yes); err != nil {
 		return err
 	}
 	detail := fmt.Sprintf("Remove SSH key %d from your account? It will no longer be available for new machines.", c.id)

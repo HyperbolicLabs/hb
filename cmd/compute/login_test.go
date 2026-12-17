@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,8 +13,22 @@ import (
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 
 	"github.com/HyperbolicLabs/hb/internal/config"
+	"github.com/HyperbolicLabs/hb/internal/rentaloptions"
 	auth "github.com/HyperbolicLabs/hb/internal/session"
 )
+
+func TestDiscoverWatchFallsBackOnce(t *testing.T) {
+	srv := newDiscoverFakeAPI(t, http.StatusUnauthorized, []rentaloptions.RentalOption{discoverH100Single})
+	s := &config.Session{AccessToken: "expired-at-api", ExpiresAt: time.Now().Add(time.Hour).Unix()}
+	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
+		t.Fatal(err)
+	}
+	cmd := newDiscoverCmd(&discoverCommander{query: fastDiscoverQuery()})
+	got := runDiscover(cancelDiscoverAfter(t, srv, 3), cmd, "--api-url", srv.URL, "--watch", "--interval", "2ms")
+	if got.err != nil || srv.lastAuth.Load() != "" || strings.Count(got.stderr, "public availability") != 1 || !strings.Contains(got.stdout, "Spot prices require") {
+		t.Fatalf("watch did not stay public after rejection: %q, %q, %v", got.stdout, got.stderr, got.err)
+	}
+}
 
 func TestTerminateRejectsLoginChangedDuringConfirmation(t *testing.T) {
 	var requests atomic.Int32

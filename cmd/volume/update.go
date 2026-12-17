@@ -76,11 +76,11 @@ func (c *updateCommander) prepare(cmd *naja.Command) error {
 	if c.params.Label == nil && c.params.SizeInGb == nil {
 		return fmt.Errorf("specify --size-gb, --label, or both")
 	}
-	if err := c.api.Prepare(cmd); err != nil {
-		return err
-	}
 	if c.params.SizeInGb == nil {
-		return nil
+		return c.api.Prepare(cmd)
+	}
+	if err := c.api.PrepareGuarded(cmd, yes); err != nil {
+		return err
 	}
 	detail := fmt.Sprintf("Resize storage volume %q to %d GB. This can change hourly storage charges; a smaller volume may not fit existing data.", id, c.sizeGB)
 	if c.params.Label != nil {

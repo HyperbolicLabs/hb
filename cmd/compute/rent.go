@@ -153,7 +153,8 @@ func (c *rentCommander) prepare(cmd *naja.Command, args []string) error {
 	default:
 		return fmt.Errorf("--type must be vm or bare-metal, not %q", c.machine)
 	}
-	if err := c.session.prepare(cmd); err != nil {
+	resolved, err := c.session.resolve(cmd)
+	if err != nil {
 		return err
 	}
 	if err := command.CheckConfirmation(cmd, c.output.JSON(), c.confirmYes); err != nil {
@@ -167,7 +168,7 @@ func (c *rentCommander) prepare(cmd *naja.Command, args []string) error {
 		c.publicKey = key
 	}
 	c.session.styled = !c.output.JSON() && ui.Styled(cmd.ErrOrStderr())
-	return nil
+	return resolved.Ready(cmd.Context())
 }
 
 func (c *rentCommander) run(cmd *naja.Command) error {

@@ -29,20 +29,28 @@ func (s *session) addFlags(cmd *naja.Command) {
 
 // prepare validates the API URL before loading credentials.
 func (s *session) prepare(cmd *naja.Command) error {
+	resolved, err := s.resolve(cmd)
+	if err != nil {
+		return err
+	}
+	return resolved.Ready(cmd.Context())
+}
+
+func (s *session) resolve(cmd *naja.Command) (client.Resolved, error) {
 	s.client = nil
 	apiURL, err := config.ResolveAPIURL(cmd, s.apiURL)
 	if err != nil {
-		return err
+		return client.Resolved{}, err
 	}
-	sdk, hasCredential, err := client.Resolve(apiURL)
+	resolved, err := client.Resolve(apiURL, client.AuthRequired)
+	if errors.Is(err, client.ErrNoCredential) {
+		return client.Resolved{}, errors.New("compute commands require a credential: " + credentialHint)
+	}
 	if err != nil {
-		return err
+		return client.Resolved{}, err
 	}
-	if !hasCredential {
-		return errors.New("compute commands require a credential: " + credentialHint)
-	}
-	s.apiURL, s.client = apiURL, sdk
-	return nil
+	s.apiURL, s.client = apiURL, resolved.Client
+	return resolved, nil
 }
 
 // call runs an API action, with a spinner and an unauthorized-credential hint.

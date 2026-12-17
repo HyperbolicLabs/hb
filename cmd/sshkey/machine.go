@@ -21,15 +21,19 @@ func (t *machineKeyTarget) addFlags(cmd *naja.Command) {
 }
 
 func (t *machineKeyTarget) prepare(cmd *naja.Command, rawID string) error {
+	if err := t.validate(rawID); err != nil {
+		return err
+	}
+	return t.api.Prepare(cmd)
+}
+
+func (t *machineKeyTarget) validate(rawID string) error {
 	id, err := parseKeyID(rawID)
 	if err != nil {
 		return err
 	}
 	t.id = id
-	if err := validateMachineID(t.machineID); err != nil {
-		return err
-	}
-	return t.api.Prepare(cmd)
+	return validateMachineID(t.machineID)
 }
 
 func (t *machineKeyTarget) checkEligibility(cmd *naja.Command) error {
