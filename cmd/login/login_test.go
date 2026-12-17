@@ -48,10 +48,11 @@ func configureLogin(t *testing.T, visit http.HandlerFunc) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv(config.EnvOIDCClientID, "test-client")
+	t.Setenv(config.EnvAPIKey, "")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/openid-configuration" {
 			base := "http://" + r.Host
-			_, _ = fmt.Fprintf(w, `{"issuer":%[1]q,"authorization_endpoint":"%[1]s/authorize?existing=value","token_endpoint":"%[1]s/token","device_authorization_endpoint":"%[1]s/device"}`, base)
+			_, _ = fmt.Fprintf(w, `{"issuer":%[1]q,"authorization_endpoint":"%[1]s/authorize?existing=value","token_endpoint":"%[1]s/token","device_authorization_endpoint":"%[1]s/device","revocation_endpoint":"%[1]s/revoke"}`, base)
 			return
 		}
 		if r.Method != http.MethodPost || r.ParseForm() != nil || r.PostForm.Get("client_id") != "test-client" {
@@ -62,13 +63,21 @@ func configureLogin(t *testing.T, visit http.HandlerFunc) {
 		visit(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	t.Setenv(config.EnvOIDCIssuer, srv.URL)
+	t.Setenv(config.EnvOIDCIssuer, srv.URL+"/")
 }
 
 func TestBrowserLogin(t *testing.T) {
 	authorization := make(chan struct{ challenge, redirect string }, 1)
-	var requests atomic.Int32
+	var requests, revocations atomic.Int32
 	configureLogin(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/revoke" {
+			revocations.Add(1)
+			current, err := config.LoadSession()
+			if r.PostForm.Get("token") != "previous-refresh" || err != nil || current == nil || current.RefreshToken != "refresh-secret" {
+				t.Error("old grant was not revoked after saving the new login")
+			}
+			return
+		}
 		requests.Add(1)
 		var auth struct{ challenge, redirect string }
 		select {
@@ -89,6 +98,15 @@ func TestBrowserLogin(t *testing.T) {
 		idClaims := base64.RawURLEncoding.EncodeToString([]byte(`{"email":"person@example.com"}`))
 		_, _ = fmt.Fprintf(w, `{"access_token":"access-secret","refresh_token":"refresh-secret","token_type":"bearer","expires_in":3600,"id_token":"header.%s.sig"}`, idClaims)
 	})
+	issuer, clientID, err := config.OIDC()
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := &config.Session{Issuer: issuer, ClientID: clientID, RefreshToken: "previous-refresh"}
+	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return previous, nil }); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(config.EnvAPIKey, "env-secret")
 	c := &loginCommander{openBrowser: func(raw string) error {
 		u, err := url.Parse(raw)
 		if err != nil {
@@ -123,15 +141,15 @@ func TestBrowserLogin(t *testing.T) {
 		return nil
 	}}
 	out, err := runLogin(t, c)
-	if err != nil || !strings.Contains(out, "person@example.com") || strings.Contains(out, "-secret") {
+	if err != nil || !strings.Contains(out, "person@example.com") || !strings.Contains(out, "HYPERBOLIC_API_KEY is still active") || strings.Contains(out, "-secret") {
 		t.Fatalf("login = %q, %v", out, err)
 	}
 	s, err := config.LoadSession()
 	if err != nil || s == nil || s.AccessToken != "access-secret" || s.RefreshToken != "refresh-secret" || s.ClientID != "test-client" || s.Issuer != c.issuer {
 		t.Fatalf("login did not persist the expected session: %v", err)
 	}
-	if n := requests.Load(); n != 1 {
-		t.Errorf("token requests = %d, want 1", n)
+	if requests.Load() != 1 || revocations.Load() != 1 {
+		t.Errorf("token requests = %d, revocations = %d; want one each", requests.Load(), revocations.Load())
 	}
 }
 
@@ -143,7 +161,7 @@ func TestDeviceLogin(t *testing.T) {
 			if r.PostForm.Get("scope") != oidc.Scopes {
 				t.Error("device authorization did not request login scopes")
 			}
-			_, _ = io.WriteString(w, `{"device_code":"device-secret","user_code":"ABC-123","verification_uri":"https://clerk.example/device","expires_in":30,"interval":1}`)
+			_, _ = io.WriteString(w, `{"device_code":"device-secret","user_code":"ABC-123","verification_uri":"https://clerk.example/device","verification_uri_complete":"https://clerk.example/device?code=ABC-123","expires_in":600,"interval":1}`)
 		case "/token":
 			if r.PostForm.Get("grant_type") != oidc.DeviceGrant || r.PostForm.Get("device_code") != "device-secret" {
 				t.Error("invalid device grant")
@@ -158,11 +176,14 @@ func TestDeviceLogin(t *testing.T) {
 			t.Errorf("unexpected request to %s", r.URL.Path)
 		}
 	})
+	if err := config.SaveKey("saved-secret"); err != nil {
+		t.Fatal(err)
+	}
 	out, err := runLogin(t, &loginCommander{openBrowser: func(string) error {
 		t.Fatal("device login attempted to open a local browser")
 		return nil
 	}}, "--device")
-	if err != nil || !strings.Contains(out, "ABC-123") || !strings.Contains(out, "https://clerk.example/device") || strings.Contains(out, "-secret") {
+	if err != nil || !strings.Contains(out, "saved API key is still active") || !strings.Contains(out, "https://clerk.example/device\n") || !strings.Contains(out, "device?code=ABC-123") || strings.Contains(out, "-secret") {
 		t.Fatalf("device login = %q, %v", out, err)
 	}
 	if n := polls.Load(); n != 2 {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/config"
 	"github.com/HyperbolicLabs/hb/internal/session"
 )
@@ -42,12 +43,12 @@ func runLogout(cmd *naja.Command, _ []string) error {
 		return err
 	}
 	if removed == nil {
-		_, err := fmt.Fprintln(cmd.OutOrStdout(), "No saved sign-in to remove.")
+		_, err := fmt.Fprintln(cmd.OutOrStdout(), "No saved sign-in to remove."+command.ActiveKeyNotice())
 		return err
 	}
 	if err := session.Revoke(ctx, removed); err != nil {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Could not revoke the refresh token remotely: %v\n", err)
 	}
-	_, err := fmt.Fprintln(cmd.OutOrStdout(), "Signed out; removed the saved sign-in.")
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), "Signed out; removed the saved sign-in."+command.ActiveKeyNotice())
 	return err
 }

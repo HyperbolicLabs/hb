@@ -60,6 +60,9 @@ func showKey(cmd *naja.Command, _ []string) error {
 			if who != "" {
 				msg = fmt.Sprintf("Using the saved sign-in for %q.", who)
 			}
+			if s.OrgID != "" {
+				msg += fmt.Sprintf(" Organization: %q.", s.OrgID)
+			}
 			if s.ExpiresAt > 0 {
 				msg += fmt.Sprintf(" Access token expiry: %s.", time.Unix(s.ExpiresAt, 0).UTC().Format(time.RFC3339))
 			}

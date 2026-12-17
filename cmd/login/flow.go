@@ -11,13 +11,16 @@ import (
 
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/config"
 	"github.com/HyperbolicLabs/hb/internal/oidc"
 	"github.com/HyperbolicLabs/hb/internal/session"
 )
 
-// loginTimeout bounds the whole interactive flow.
-const loginTimeout = 5 * time.Minute
+const (
+	browserTimeout = 5 * time.Minute
+	deviceTimeout  = 15 * time.Minute // Allow Clerk's full ten-minute device code lifetime.
+)
 
 type loginCommander struct {
 	device       bool
@@ -51,7 +54,11 @@ func (c *loginCommander) prepare(_ *naja.Command) error {
 }
 
 func (c *loginCommander) run(cmd *naja.Command) error {
-	ctx, cancel := context.WithTimeout(cmd.Context(), loginTimeout)
+	timeout := browserTimeout
+	if c.device {
+		timeout = deviceTimeout
+	}
+	ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
 	defer cancel()
 	issuerClient := oidc.New(c.clientID)
 	endpoints, err := issuerClient.Discover(ctx, c.issuer)
@@ -74,8 +81,21 @@ func (c *loginCommander) run(cmd *naja.Command) error {
 	if err != nil {
 		return err
 	}
-	if err := config.UpdateSession(ctx, func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
+	var previous *config.Session
+	if err := config.UpdateSession(ctx, func(old *config.Session) (*config.Session, error) {
+		previous = old
+		return s, nil
+	}); err != nil {
 		return err
+	}
+	// Don't revoke the old grant until its replacement is safely on disk.
+	// Never hold the config lock while doing this best-effort cleanup.
+	if previous != nil && previous.RefreshToken != s.RefreshToken {
+		revokeCtx, stop := context.WithTimeout(ctx, 15*time.Second)
+		defer stop()
+		if err := session.Revoke(revokeCtx, previous); err != nil {
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Could not revoke the previous sign-in remotely: %v\n", err)
+		}
 	}
 	return printSummary(cmd, s)
 }
@@ -135,16 +155,16 @@ func deviceFlow(ctx context.Context, cmd *naja.Command, issuerClient *oidc.Clien
 	if err != nil {
 		return oidc.Tokens{}, err
 	}
-	visit := da.VerificationURIComplete
-	if visit == "" {
-		visit = da.VerificationURI
+	message := fmt.Sprintf("On any device, open:\n\n  %s\n\nand enter the code: %s\n", da.VerificationURI, da.UserCode)
+	if da.VerificationURIComplete != "" && da.VerificationURIComplete != da.VerificationURI {
+		message += fmt.Sprintf("\nOr open this link with the code filled in:\n\n  %s\n", da.VerificationURIComplete)
 	}
-	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "On any device, open:\n\n  %s\n\nand enter the code: %s\n\n", visit, da.UserCode); err != nil {
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), message); err != nil {
 		return oidc.Tokens{}, err
 	}
 	// Cap server-provided durations at the command timeout before converting
 	// to time.Duration, avoiding overflow and never polling sooner than asked.
-	maxSeconds := int64(loginTimeout / time.Second)
+	maxSeconds := int64(deviceTimeout / time.Second)
 	codeExpired := errors.New("the sign-in code expired; run `hb login --device` again")
 	pollCtx := ctx
 	if da.ExpiresIn <= maxSeconds {
@@ -197,7 +217,7 @@ func printSummary(cmd *naja.Command, s *config.Session) error {
 	}
 	msg += fmt.Sprintf("\nAccess token expires %s; hb refreshes it automatically.",
 		time.Unix(s.ExpiresAt, 0).UTC().Format(time.RFC3339))
-	msg += fmt.Sprintf("\nSaved to %s.", path)
+	msg += fmt.Sprintf("\nSaved to %s.", path) + command.ActiveKeyNotice()
 	_, err := fmt.Fprintln(cmd.OutOrStdout(), msg)
 	return err
 }

@@ -109,7 +109,7 @@ func TestSavedSignInRefreshPrecedenceAndLogout(t *testing.T) {
 	if err := config.SaveKey("keep-this-key"); err != nil {
 		t.Fatal(err)
 	}
-	if out, diagnostics, err := runAuth(t, "logout"); err != nil || diagnostics != "" || !strings.Contains(out, "Signed out") {
+	if out, diagnostics, err := runAuth(t, "logout"); err != nil || diagnostics != "" || !strings.Contains(out, "Signed out") || !strings.Contains(out, "saved API key is still active") || strings.Contains(out, "keep-this-key") {
 		t.Fatalf("hb logout = %q, %q, %v", out, diagnostics, err)
 	}
 	if n := revocations.Load(); n != 1 {

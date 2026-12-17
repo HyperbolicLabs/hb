@@ -34,8 +34,9 @@ hb compute terminate ID    # end billing and delete the local disk
 
 Use `--json` on commands that return data. Progress and prompts go to stderr.
 Run `hb completion --help` for shell setup. Machine ID completion uses your
-active credential to list machines, with a one-second timeout. It never starts,
-connects to or terminates a machine.
+active credential to list machines, with a one-second timeout. It never refreshes
+a sign-in or changes saved credentials. If the access token needs refreshing,
+run `hb compute ls` before trying completion again.
 
 ## See what is available
 
@@ -58,6 +59,11 @@ N GPUs. `--json` includes all matching options and their hourly prices in cents.
 
 `hb compute discover` shows on-demand availability without a credential. Sign
 in or use an API key to see spot prices if your account has spot access.
+If a saved sign-in cannot refresh or the API rejects it with HTTP 401, discovery
+warns on stderr and shows public availability. It does not retry a rejected API
+key or an HTTP 403 anonymously. Other commands that require authentication
+never fall back to anonymous access.
+
 Add `--api-url http://localhost:8080`, or set `HYPERBOLIC_API_URL`, to query a local
 API. API URLs must use HTTPS; HTTP is accepted only on loopback (`localhost`,
 `127.0.0.1`, or `::1`). Only override the API URL with an endpoint you trust:
@@ -74,8 +80,11 @@ hb logout                   # remove the local sign-in and try to revoke it remo
 
 Browser sign-in uses a local callback with PKCE. Use `--device` over SSH or
 where a browser cannot reach the local callback. `hb` saves and refreshes the
-session in the same private config file used for API keys. Logout removes only
-the sign-in; it does not remove or revoke an API key. The credential order is
+session in the same private config file used for API keys. Signing in again
+replaces the saved session and attempts to revoke the old refresh token.
+Commands using a saved sign-in stop rather than switch to a different login
+mid-command. Logout removes only the sign-in; it does not remove or revoke an
+API key. Both commands report when an API key remains active. The credential order is
 `HYPERBOLIC_API_KEY`, saved API key, then saved sign-in. Use an API key for
 unattended scripts and CI.
 

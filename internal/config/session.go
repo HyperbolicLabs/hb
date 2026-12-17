@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/url"
 	"strings"
 
 	"github.com/naja-go/ophio"
@@ -69,7 +70,12 @@ func OIDC() (issuer, clientID string, err error) {
 	}
 	issuer, _ = k.Get("oidcIssuer").(string)
 	clientID, _ = k.Get("oidcClientID").(string)
-	return strings.TrimSpace(issuer), strings.TrimSpace(clientID), nil
+	issuer = strings.TrimSpace(issuer)
+	// Normalize the root URL only. A path can be part of an issuer's identity.
+	if u, err := url.Parse(issuer); err == nil && u.Path == "/" && u.RawQuery == "" && u.Fragment == "" {
+		issuer = strings.TrimSuffix(issuer, "/")
+	}
+	return issuer, strings.TrimSpace(clientID), nil
 }
 
 // LoadSession returns the saved login, or nil when none is saved.

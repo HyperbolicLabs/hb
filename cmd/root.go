@@ -26,8 +26,8 @@ Environment:
   HYPERBOLIC_API_URL         Default for --api-url.
   HYPERBOLIC_OIDC_ISSUER     Sign-in issuer hb login uses.
   HYPERBOLIC_OIDC_CLIENT_ID  OAuth client ID hb login uses.
-  NO_COLOR                 Print plain output with no colors or borders.
-  CLICOLOR_FORCE           Style output even when it is not a terminal.`
+  NO_COLOR                   Print plain output with no colors or borders.
+  CLICOLOR_FORCE             Style output even when it is not a terminal.`
 
 // NewRootCmd creates the root Naja command for the hb Hyperbolic CLI.
 func NewRootCmd() *naja.Command {

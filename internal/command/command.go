@@ -110,6 +110,22 @@ func WriteJSON(cmd *naja.Command, result any) error {
 	return enc.Encode(result)
 }
 
+// ActiveKeyNotice explains why signing in or out did not change the active credential.
+func ActiveKeyNotice() string {
+	_, source, err := config.APIKey()
+	if err != nil {
+		return "\nCould not check the active credential; run `hb account key`."
+	}
+	switch source {
+	case config.SourceEnv:
+		return "\nHYPERBOLIC_API_KEY is still active and takes priority over any saved sign-in."
+	case config.SourceFile:
+		return "\nYour saved API key is still active and takes priority over any saved sign-in. Use `hb account key remove` to forget it."
+	default:
+		return ""
+	}
+}
+
 // APIError adds a command-specific hint without losing the SDK error chain.
 func APIError(action string, err error) error {
 	err = client.RequestError(err)
