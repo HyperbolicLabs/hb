@@ -108,9 +108,8 @@ func List(ctx context.Context, client *hyperbolic.Client) ([]RentalOption, error
 	}
 	options := make([]RentalOption, 0, len(raw))
 	for _, option := range raw {
-		// The SDK union preserves unknown fields. Its typed variants do not yet
-		// expose supportsSpot or spotCostPerHourCents, so project from that raw
-		// representation and retain it for lossless --json output.
+		// Project the fields shared across option variants from the SDK's
+		// raw-backed union, keeping unmodeled fields for lossless --json output.
 		data, err := json.Marshal(option)
 		if err != nil {
 			return nil, fmt.Errorf("rental option: %w", err)

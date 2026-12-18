@@ -23,6 +23,9 @@ func TestLsListsAllActivePages(t *testing.T) {
 		if r.URL.Path != hyperbolictest.PathActiveRentals {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
+		if r.URL.Query().Has("termType") {
+			t.Errorf("unfiltered ls sent a term filter: %s", r.URL.RawQuery)
+		}
 		switch r.URL.Query().Get("page") {
 		case "1":
 			_, _ = fmt.Fprint(w, `{"totalPages":2,"items":[{"rentalId":"r_first","status":"Pending","gpuCount":1,"gpuType":"h100","region":"us-central-1","currentTerm":{"termType":"on-demand","costPerHour":275}}]}`)
@@ -37,7 +40,7 @@ func TestLsListsAllActivePages(t *testing.T) {
 	if got.err != nil {
 		t.Fatal(got.err)
 	}
-	for _, want := range []string{"r_first", "Pending", "$2.75", "r_second", "interrupted at", "spot", "$1.05"} {
+	for _, want := range []string{"r_first", "Pending", "$2.75", "r_second", "spot interruption scheduled for 2026-12-10T15:04:00Z", "spot", "$1.05"} {
 		if !strings.Contains(got.stdout, want) {
 			t.Errorf("ls lacks %q:\n%s", want, got.stdout)
 		}
@@ -49,6 +52,46 @@ func TestLsListsAllActivePages(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(got.stdout), &listed); got.err != nil || err != nil || len(listed) != 2 || listed[1].ID != "r_second" || listed[1].Term["futureTermField"] != true {
 		t.Fatalf("ls --output json = %+v, decode error %v", got, err)
+	}
+}
+
+func TestLsSpotFiltersEveryPage(t *testing.T) {
+	var calls atomic.Int32
+	url := newReadAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch calls.Add(1) {
+		case 1, 2:
+			if q.Get("termType") != "spot" {
+				t.Errorf("missing spot filter: %s", q.Encode())
+			}
+			switch q.Get("page") {
+			case "1":
+				_, _ = fmt.Fprint(w, `{"totalPages":2,"items":[{"rentalId":"r_spot_1"}]}`)
+			case "2":
+				_, _ = fmt.Fprint(w, `{"totalPages":2,"items":[{"rentalId":"r_spot_2"}]}`)
+			default:
+				t.Errorf("unexpected page: %s", q.Encode())
+				w.WriteHeader(http.StatusBadRequest)
+			}
+		case 3:
+			if q.Has("termType") || q.Get("page") != "1" {
+				t.Errorf("unexpected query on unfiltered rerun: %s", q.Encode())
+			}
+			_, _ = fmt.Fprint(w, `{"totalPages":1,"items":[]}`)
+		default:
+			t.Error("unexpected additional request")
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	})
+	cmd := NewLsCmd()
+	got := runCompute(t.Context(), cmd, "--api-url", url, "--spot", "--json")
+	var machines []hyperbolic.RentalWithStatus
+	if err := json.Unmarshal([]byte(got.stdout), &machines); err != nil || got.err != nil || got.stderr != "" || calls.Load() != 2 || len(machines) != 2 || machines[0].RentalID != "r_spot_1" || machines[1].RentalID != "r_spot_2" {
+		t.Fatalf("ls --spot --json = %+v (decode: %v, %d calls)", got, err, calls.Load())
+	}
+	got = runCompute(t.Context(), cmd, "--api-url", url, "--json")
+	if got.err != nil || got.stdout != "[]\n" || calls.Load() != 3 {
+		t.Fatalf("unfiltered ls --json = %+v (%d calls)", got, calls.Load())
 	}
 }
 
@@ -164,7 +207,7 @@ func TestLsStatusCellShowsOnlyARealSpotInterruption(t *testing.T) {
 		t.Errorf("zero interrupt time = %+v, want plain Running", got)
 	}
 	r.SpotInterruptAt = nullable.NewNullableWithValue(time.Date(2026, 12, 10, 15, 4, 0, 0, time.UTC))
-	if got := statusCell(r); got.Text != "Running, interrupted at 3:04PM UTC" || got.Tone != ui.Warn {
+	if got := statusCell(r); got.Text != "Running, spot interruption scheduled for 2026-12-10T15:04:00Z" || got.Tone != ui.Warn {
 		t.Errorf("scheduled interrupt = %+v", got)
 	}
 	r.SpotInterruptAt.SetNull()

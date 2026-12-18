@@ -46,6 +46,20 @@ func TestSSH(t *testing.T) {
 	}
 }
 
+func TestSSHUsesEndpointHostWhenDNSNameIsReported(t *testing.T) {
+	url := newReadAPI(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"state":"active","rental":{"rentalId":"rnt_1","status":"Running","sshEndpoints":[{"user":"root","host":"2001:db8::1","hostname":"spot-node.example","port":2222}]}}`)
+	})
+	log := fakeSSH(t)
+	if got := runCompute(t.Context(), NewSSHCmd(), "--api-url", url, "rnt_1"); got.err != nil {
+		t.Fatal(got.err)
+	}
+	args := loggedArgs(t, log)
+	if len(args) == 0 || args[len(args)-1] != "root@2001:db8::1" || !containsRun(args, []string{"-p", "2222"}) {
+		t.Errorf("ssh args = %q", args)
+	}
+}
+
 func TestSSHNeedsARunningMachine(t *testing.T) {
 	srv := newRentalServer(t)
 	log := fakeSSH(t)

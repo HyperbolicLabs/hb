@@ -226,10 +226,9 @@ check `hb compute ls` on the same API for the label and region before trying
 again. Labels need not be unique. A missing match does not prove failure.
 
 `ls` (alias `list`) includes pending machines, hourly prices when known and
-scheduled spot interruptions. `show ID` includes connection details or reports
-that the machine has been terminated. `wait ID` prints the ID once every node
-answers with an SSH banner. It does not check your private key. All three
-commands support `--json`.
+scheduled spot interruptions. `show ID` includes connection details for active
+machines. `wait ID` prints the ID once every node answers with an SSH banner.
+It does not check your private key. All three commands support `--json`.
 
 The connection commands use `ssh` and `scp` on your PATH. Pass `-i` for a
 local private key and `--node` for a node of a multi-node machine (starting
@@ -239,6 +238,27 @@ at zero). Put `hb compute exec` flags before the ID. `hb compute forward ID
 Disconnecting or cancelling a wait does not stop billing. Terminating the
 machine deletes its local disk. Pass `--yes` to terminate noninteractively or
 with `--json`.
+
+## Find out what happened to a spot machine
+
+```sh
+hb compute ls --spot                   # active spot machines
+hb compute history --spot              # recently ended spot machines
+hb compute show r_7kd2                 # use a machine ID from history
+hb compute history --spot --limit 10 --json
+```
+
+`history` lists ended machines, newest first. Omit `--spot` to include all
+terms returned by the API. `--limit` sets the page size (1–100, default 25).
+If there are more results, pass the next `--cursor` with the same filter and
+limit. In JSON, use `items[].rentalId` to identify machines and `nextCursor`
+to fetch the next page; `totalCount` is only set on the first page.
+
+For an active spot machine, `show ID` can display the notice period promised
+at creation and the scheduled interruption time. For an ended machine, it
+shows the API's termination reason and, when reported, the scheduled and
+actual interruption times. A machine ending on the spot term does not by
+itself mean capacity was recalled.
 
 ## Network storage volumes
 
@@ -318,8 +338,8 @@ The Go packages follow the command tree: `hb compute rent` lives in
 `cmd/compute/rent.go`, `hb account key set` in `cmd/account/key/set.go`.
 Service helpers stay with the commands that use them. Shared code lives in
 `internal/`. API requests use [hyperbolic-go](https://github.com/HyperbolicLabs/hyperbolic-go)
-with a 15-second timeout and one attempt per poll. Discovery retains raw JSON
-fields not yet exposed by the SDK's typed models, including spot pricing.
+with a 15-second timeout and one attempt per poll. Discovery retains the API's
+raw JSON for matching options, including fields the CLI does not display.
 
 See [DESIGN.md](DESIGN.md) for how to add a service or command and
 [AGENTS.md](AGENTS.md) for the rules for changing the code.

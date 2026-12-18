@@ -17,11 +17,14 @@ import (
 const lsShortDesc = "List active machines"
 
 const lsLongDesc = `List active machines, including pending machines and scheduled spot
-interruptions. Storage volumes are billed separately.`
+interruptions. Use --spot to list only active spot machines. For ended
+machines, run hb compute history. Storage volumes are billed separately.`
 
 type lsCommander struct {
-	session session
-	output  command.Output
+	session  session
+	output   command.Output
+	spotFlag bool
+	term     *hyperbolic.TermType
 }
 
 // NewLsCmd creates the machine ls command.
@@ -34,7 +37,7 @@ func newLsCmd(cmder *lsCommander) *naja.Command {
 		Short:   lsShortDesc,
 		Long:    lsLongDesc,
 		Example: `  hb compute ls
-  hb compute ls --json`,
+  hb compute ls --spot --json`,
 		Args: naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
@@ -45,10 +48,17 @@ func newLsCmd(cmder *lsCommander) *naja.Command {
 	}
 	cmder.session.addFlags(cmd)
 	cmder.output.AddFlags(cmd)
+	cmd.Flags().NewVar(&cmder.spotFlag, "spot", false, "list only active spot machines")
 	return cmd
 }
 
 func (c *lsCommander) prepare(cmd *naja.Command) error {
+	c.term = nil
+	if c.spotFlag {
+		c.term = hyperbolic.Ptr(hyperbolic.TermTypeSpot)
+	}
+	c.spotFlag = false
+	cmd.Flags().Lookup("spot").Changed = false
 	if err := c.output.Prepare(cmd); err != nil {
 		return err
 	}
@@ -62,7 +72,7 @@ func (c *lsCommander) prepare(cmd *naja.Command) error {
 func (c *lsCommander) run(cmd *naja.Command) error {
 	var active []hyperbolic.RentalWithStatus
 	if err := c.session.call(cmd.Context(), "Loading machines", func(ctx context.Context) (err error) {
-		active, err = rental.Active(ctx, c.session.client)
+		active, err = rental.Active(ctx, c.session.client, c.term)
 		return err
 	}); err != nil {
 		return err
@@ -72,7 +82,11 @@ func (c *lsCommander) run(cmd *naja.Command) error {
 		return command.WriteJSON(cmd, active)
 	}
 	if len(active) == 0 {
-		c.session.say(cmd.ErrOrStderr(), ui.Muted, "Browse GPUs with "+emphasize("hb compute discover")+".")
+		if c.term != nil {
+			c.session.say(cmd.ErrOrStderr(), ui.Muted, "See ended spot machines: hb compute history --spot")
+			return printLine(out, "No active spot machines.")
+		}
+		c.session.say(cmd.ErrOrStderr(), ui.Muted, "Browse GPUs with "+emphasize("hb compute discover")+". See ended machines: hb compute history")
 		return printLine(out, "No active machines.")
 	}
 	if c.session.styled {
@@ -110,7 +124,7 @@ func machinesTable(machines []hyperbolic.RentalWithStatus, styled bool) string {
 func statusCell(r hyperbolic.RentalWithStatus) ui.Cell {
 	// A zero time is no interruption: some responses send one in place of null.
 	if at, err := r.SpotInterruptAt.Get(); err == nil && !at.IsZero() {
-		return ui.Cell{Text: fmt.Sprintf("%s, interrupted at %s", r.Status, at.UTC().Format(time.Kitchen+" UTC")), Tone: ui.Warn}
+		return ui.Cell{Text: fmt.Sprintf("%s, spot interruption scheduled for %s", r.Status, at.UTC().Format(time.RFC3339)), Tone: ui.Warn}
 	}
 	switch r.Status {
 	case hyperbolic.RentalStatusRunning:

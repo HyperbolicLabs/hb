@@ -12,7 +12,8 @@ const computeShortDesc = "Discover, rent and manage GPU machines"
 const computeLongDesc = `Discover, rent and manage GPU machines.
 
 Browse availability without a credential. For other commands, run hb login
-or hb account key set. Use hb compute ls to find your machine IDs.`
+or hb account key set. Find machine IDs with hb compute ls (active) or
+hb compute history (ended).`
 
 const credentialHint = "run `hb login`, run `hb account key set`, or set HYPERBOLIC_API_KEY"
 
@@ -30,7 +31,7 @@ func NewComputeCmd() *naja.Command {
 		RunE: func(cmd *naja.Command, _ []string) error { return cmd.Help() },
 	}
 	command.AddGroup(cmd, "Availability", NewDiscoverCmd())
-	command.AddGroup(cmd, "Manage", NewRentCmd(), NewLsCmd(), NewShowCmd(), NewWaitCmd(), NewTerminateCmd())
+	command.AddGroup(cmd, "Manage", NewRentCmd(), NewLsCmd(), NewHistoryCmd(), NewShowCmd(), NewWaitCmd(), NewTerminateCmd())
 	command.AddGroup(cmd, "Connect", NewSSHCmd(), NewExecCmd(), NewCpCmd(), NewForwardCmd())
 	return cmd
 }

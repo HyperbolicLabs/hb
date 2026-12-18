@@ -39,9 +39,6 @@ Print the machine ID. With --wait, show the ID on stderr immediately, but
 wait for SSH on all nodes before printing the result on stdout. Waiting or
 disconnecting does not end billing; use hb compute terminate ID.`
 
-// The SDK does not yet define a constant for the spot term.
-const termTypeSpot hyperbolic.TermType = "spot"
-
 type rentCommander struct {
 	session  session
 	count    int
@@ -341,7 +338,7 @@ func (c *rentCommander) term() string {
 
 func (c *rentCommander) rentalTerm() hyperbolic.TermType {
 	if c.spot {
-		return termTypeSpot
+		return hyperbolic.TermTypeSpot
 	}
 	return hyperbolic.TermTypeOnDemand
 }
@@ -386,7 +383,7 @@ func (c *rentCommander) recoverByLabel(ctx context.Context, started time.Time, o
 			case <-time.After(c.probe.pollInterval):
 			}
 		}
-		rentals, err := rental.Active(ctx, c.session.client)
+		rentals, err := rental.Active(ctx, c.session.client, nil)
 		if err != nil {
 			continue
 		}

@@ -31,7 +31,7 @@ func completeMachineID(cmd *naja.Command, args []string, prefix string) ([]naja.
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), time.Second)
 	defer cancel()
-	active, err := rental.Active(ctx, resolved.Client)
+	active, err := rental.Active(ctx, resolved.Client, nil)
 	if err != nil {
 		return nil, directive
 	}
