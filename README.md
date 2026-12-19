@@ -1,10 +1,9 @@
 <div align="center">
-<img width="800" alt="hb demo: discover, rent and list GPU machines" src="docs/demo.gif" />
+<img width="96" alt="Hyperbolic logo" src="docs/hyperbolic-logo.svg" />
+
+# The Hyperbolic CLI - `hb`
+
 </div>
-
----
-
-`hb` - _**The Hyperbolic CLI**_
 
 ## Install
 
@@ -17,6 +16,10 @@ curl -fsSL https://cli.hyperbolic.ai | sh
 The installer verifies the binary's SHA-256 checksum and installs `hb` in
 `~/.local/bin`. Add that directory to your `PATH` if needed, then run
 `hb --version` to verify the installation.
+
+<div align="center">
+<img width="800" alt="hb demo: discover, rent and list GPU machines" src="docs/demo.gif" />
+</div>
 
 ## Quick start
 
