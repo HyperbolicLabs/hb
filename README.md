@@ -263,6 +263,44 @@ shows the API's termination reason and, when reported, the scheduled and
 actual interruption times. A machine ending on the spot term does not by
 itself mean capacity was recalled.
 
+## Manage Kubernetes clusters
+
+```sh
+hb kubernetes gpu-offers                  # GPU types, regions and USD per GPU-hour
+hb kubernetes options                     # supported versions and default add-ons
+hb kubernetes create training --gpu h100 --gpus-per-node 8 --nodes 2
+hb kubernetes ls                          # find the cluster ID, not the display name
+hb kubernetes show "$cluster"             # get the Ready condition and node-group ID
+hb kubernetes kubeconfig "$cluster"       # print the SSO kubeconfig as YAML
+hb kubernetes rename "$cluster" "Training v2"
+hb kubernetes scale "$cluster" "$pool" --nodes 3
+hb kubernetes delete "$cluster"
+```
+
+Commands require a sign-in or API key. With scoped API keys, use `compute:read`
+for inspection and discovery; writes and `kubeconfig` require `compute:write`.
+Select `--gpu`, `--gpus-per-node` and optionally `--region` from `gpu-offers`.
+`create`, `scale` and `delete` require confirmation; pass `--yes` in scripts or
+with `--json`. `create` prints the cluster ID on stdout and the request UUID on
+stderr before submitting. Billing starts when the cluster is ready. If the
+create outcome is uncertain, rerun with `--request-id` set to that UUID, with
+otherwise identical create arguments against the same API. A new UUID can
+launch a second cluster.
+
+`scale` uses the desired worker count from `show` to guard against concurrent
+updates, or accepts `--expected-nodes` to compare against a count you already
+observed. If scaling reports a conflict, check `show` before retrying. To
+withdraw a scale-up waiting for capacity, pass `--cancel` and set `--nodes`
+to the count to return to. Scaling down removes workers. Deletion stops billing
+when accepted even if cleanup is still pending. `rename` changes only the display
+name; pass `""` to clear it.
+
+`--json` returns the SDK response. `kubeconfig` prints YAML without modifying
+`~/.kube/config`; it needs kubelogin and a browser SSO session to use with
+`kubectl`. While the control plane is coming up, YAML mode returns an error
+without printing YAML, and JSON mode returns `{ "kubeconfig": null }`.
+Clusters without downloadable SSO kubeconfig return HTTP 412.
+
 ## Network storage volumes
 
 Volume commands require a sign-in or API key. Use `hb volume` for help and
