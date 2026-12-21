@@ -36,6 +36,16 @@ type Session struct {
 	ClientID     string     `json:"clientId"`
 	Orgs         []OrgGrant `json:"orgs,omitempty"`
 	OrgID        string     `json:"orgId,omitempty"`
+
+	APIURL   string  `json:"apiUrl,omitempty"`
+	UserID   string  `json:"userId,omitempty"` // Hyperbolic identity as verified by Castle.
+	Account  Account `json:"account,omitzero"`
+	Verified bool    `json:"verified,omitempty"` // Applies to AccessToken, not subsequent refreshes.
+}
+
+// BuiltInIssuer reports whether this sign-in used the built-in production OAuth app.
+func (s *Session) BuiltInIssuer() bool {
+	return s.Issuer == defaultOIDCIssuer && s.ClientID == defaultOIDCClientID
 }
 
 // OrgGrant is one organization the user consented to at login.
@@ -122,25 +132,26 @@ func UpdateSession(ctx context.Context, update func(*Session) (*Session, error))
 		if err != nil {
 			return false, err
 		}
-		if next == nil {
-			changed := k.Exists("session")
-			k.Delete("session")
-			return changed, nil
-		}
 		if next == old {
 			return false, nil
 		}
-		data, err := json.Marshal(next)
-		if err != nil {
-			return false, err
-		}
-		var m map[string]any
-		if err := json.Unmarshal(data, &m); err != nil {
-			return false, err
-		}
-		// Set merges maps. Never inherit omitted identity or organization
-		// fields from the previous sign-in.
-		k.Delete("session")
-		return true, k.Set("session", m)
+		return true, setSession(k, next)
 	})
+}
+
+func setSession(k *ophio.Ophio, next *Session) error {
+	// Set merges maps. Never inherit fields from the previous sign-in.
+	k.Delete("session")
+	if next == nil {
+		return nil
+	}
+	data, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		return err
+	}
+	return k.Set("session", m)
 }

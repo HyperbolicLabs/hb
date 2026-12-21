@@ -19,7 +19,7 @@ import (
 
 func TestDiscoverWatchFallsBackOnce(t *testing.T) {
 	srv := newDiscoverFakeAPI(t, http.StatusUnauthorized, []rentaloptions.RentalOption{discoverH100Single})
-	s := &config.Session{AccessToken: "expired-at-api", ExpiresAt: time.Now().Add(time.Hour).Unix()}
+	s := &config.Session{AccessToken: "expired-at-api", ExpiresAt: time.Now().Add(time.Hour).Unix(), APIURL: srv.URL}
 	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestWaitStopsOnLogoutBetweenPolls(t *testing.T) {
 	}))
 	defer api.Close()
 	useAPI(t, api.URL, "")
-	s := &config.Session{AccessToken: "cached", ExpiresAt: time.Now().Add(time.Hour).Unix()}
+	s := &config.Session{AccessToken: "cached", ExpiresAt: time.Now().Add(time.Hour).Unix(), APIURL: api.URL}
 	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestTerminateRejectsLoginChangedDuringConfirmation(t *testing.T) {
 	useAPI(t, srv.URL, "")
 	save := func(id string) error {
 		return config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) {
-			return &config.Session{LoginID: id, AccessToken: id, ExpiresAt: time.Now().Add(time.Hour).Unix()}, nil
+			return &config.Session{LoginID: id, AccessToken: id, ExpiresAt: time.Now().Add(time.Hour).Unix(), APIURL: srv.URL}, nil
 		})
 	}
 	if err := save("first"); err != nil {

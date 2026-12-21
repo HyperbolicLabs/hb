@@ -32,7 +32,7 @@ func TestSessionNeverReplaysMutationOrFollowsCrossOriginRedirect(t *testing.T) {
 		http.Redirect(w, r, target.URL, http.StatusFound)
 	}))
 	defer api.Close()
-	s := &config.Session{AccessToken: "access-token", RefreshToken: "refresh-token", ExpiresAt: time.Now().Add(time.Hour).Unix(), Issuer: target.URL, ClientID: "client"}
+	s := &config.Session{AccessToken: "access-token", RefreshToken: "refresh-token", ExpiresAt: time.Now().Add(time.Hour).Unix(), Issuer: target.URL, ClientID: "client", APIURL: api.URL}
 	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
 		t.Fatal(err)
 	}

@@ -3,8 +3,6 @@ package client
 import (
 	"errors"
 	"net/http"
-
-	"github.com/HyperbolicLabs/hb/internal/session"
 )
 
 // credentialError means the API transport was never invoked. In particular,
@@ -27,12 +25,12 @@ func RequestError(err error) error {
 // sessionTransport obtains a usable token before sending each request. It
 // never replays a request, including when the API rejects the credential.
 type sessionTransport struct {
-	base    http.RoundTripper
-	loginID string
+	base  http.RoundTripper
+	token accessToken
 }
 
 func (t sessionTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	token, err := session.Token(req.Context(), t.loginID)
+	token, err := t.token(req.Context())
 	if err != nil {
 		if req.Body != nil {
 			_ = req.Body.Close()

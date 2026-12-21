@@ -73,7 +73,8 @@ func TestSavedSignInRefreshPrecedenceAndLogout(t *testing.T) {
 		_, _ = fmt.Fprintf(w, `{"id":"test-user","name":%q}`, r.Header.Get("Authorization"))
 	}))
 	defer api.Close()
-	s := &config.Session{Email: "person@example.com", ExpiresAt: time.Now().Add(-time.Minute).Unix(), AccessToken: "old-access", RefreshToken: "old-refresh", ClientID: "saved-client", Issuer: issuer.URL}
+	t.Setenv(config.EnvAPIURL, api.URL)
+	s := &config.Session{Email: "person@example.com", ExpiresAt: time.Now().Add(-time.Minute).Unix(), AccessToken: "old-access", RefreshToken: "old-refresh", ClientID: "saved-client", Issuer: issuer.URL, APIURL: api.URL}
 	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -124,10 +125,6 @@ func TestSavedSignInRefreshPrecedenceAndLogout(t *testing.T) {
 func TestComputeUsesSavedSignIn(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv(config.EnvAPIKey, "")
-	s := &config.Session{AccessToken: "test-access", ExpiresAt: time.Now().Add(time.Hour).Unix()}
-	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct{ command, path, response string }{
 		{"discover", hyperbolictest.PathRentalOptions, `[]`},
 		{"ls", hyperbolictest.PathActiveRentals, `{"totalPages":1,"items":[]}`},
@@ -144,6 +141,10 @@ func TestComputeUsesSavedSignIn(t *testing.T) {
 				_, _ = io.WriteString(w, tc.response)
 			}))
 			defer api.Close()
+			s := &config.Session{AccessToken: "test-access", ExpiresAt: time.Now().Add(time.Hour).Unix(), APIURL: api.URL}
+			if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
+				t.Fatal(err)
+			}
 			out, diagnostics, err := runAuth(t, "compute", tc.command, "--api-url", api.URL, "--json")
 			if err != nil || strings.TrimSpace(out) != "[]" || diagnostics != "" || requests.Load() != 1 {
 				t.Fatalf("hb compute %s = %q, %q, %v (requests: %d)", tc.command, out, diagnostics, err, requests.Load())

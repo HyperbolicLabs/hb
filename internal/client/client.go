@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
@@ -22,7 +23,7 @@ func newSDK(baseURL, apiKey string, transport http.RoundTripper) (*hyperbolic.Cl
 	return hyperbolic.NewClient(apiKey,
 		hyperbolic.WithBaseURL(baseURL),
 		hyperbolic.WithUserAgent("hyperbolic-cli"),
-		hyperbolic.WithHTTPClient(&http.Client{Timeout: 15 * time.Second, CheckRedirect: checkRedirect, Transport: transport}),
+		hyperbolic.WithHTTPClient(&http.Client{Timeout: 15 * time.Second, CheckRedirect: checkRedirect, Transport: accountCaptureTransport{transport}}),
 		// Availability calls fan out to providers. The polling loop owns retries.
 		hyperbolic.WithRetryPolicy(hyperbolic.NoRetries()),
 	)
@@ -48,7 +49,14 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 
 // ValidateBaseURL uses the SDK's HTTPS policy, which permits HTTP only on loopback.
 func ValidateBaseURL(raw string) error {
-	_, err := New(raw, "")
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return err
+	}
+	if u.User != nil || u.Fragment != "" || u.RawQuery != "" || u.ForceQuery {
+		return errors.New("API URL must not include credentials, a query, or a fragment")
+	}
+	_, err = New(raw, "")
 	return err
 }
 

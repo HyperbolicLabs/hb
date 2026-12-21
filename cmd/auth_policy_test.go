@@ -19,7 +19,6 @@ func TestCompletionAndUnconfirmedWritesNeverRefresh(t *testing.T) {
 	var calls atomic.Int32
 	issuer := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	defer issuer.Close()
-	saveExpiredLogin(t, issuer.URL)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != hyperbolictest.PathActiveRentals || r.Header.Get("Authorization") != "Bearer cached" {
 			t.Error("unexpected API request")
@@ -27,6 +26,7 @@ func TestCompletionAndUnconfirmedWritesNeverRefresh(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"totalPages":1,"items":[{"rentalId":"r_live"}]}`)
 	}))
 	defer api.Close()
+	saveExpiredLogin(t, issuer.URL, api.URL)
 	complete := func() string { return completeCompute(t, "ssh", "--api-url", api.URL, "") }
 	if got := complete(); got != ":4\n" {
 		t.Fatalf("expired session suggested %q", got)
@@ -42,7 +42,7 @@ func TestCompletionAndUnconfirmedWritesNeverRefresh(t *testing.T) {
 			t.Errorf("%v: want confirmation error, got %v", args, err)
 		}
 	}
-	s := &config.Session{AccessToken: "cached", ExpiresAt: time.Now().Add(time.Hour).Unix()}
+	s := &config.Session{AccessToken: "cached", ExpiresAt: time.Now().Add(time.Hour).Unix(), APIURL: api.URL}
 	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -64,14 +64,6 @@ func TestDiscoverPublicFallback(t *testing.T) {
 		{"rejected API key", "configured", 401, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			saveExpiredLogin(t, rejectingIssuer(t))
-			t.Setenv(config.EnvAPIKey, tc.key)
-			if tc.status != 0 {
-				s := &config.Session{AccessToken: "cached", ExpiresAt: time.Now().Add(time.Hour).Unix()}
-				if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
-					t.Fatal(err)
-				}
-			}
 			var signed, public atomic.Int32
 			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet || r.URL.Path != hyperbolictest.PathRentalOptions {
@@ -90,6 +82,14 @@ func TestDiscoverPublicFallback(t *testing.T) {
 				_, _ = fmt.Fprint(w, `[]`)
 			}))
 			defer api.Close()
+			saveExpiredLogin(t, rejectingIssuer(t), api.URL)
+			t.Setenv(config.EnvAPIKey, tc.key)
+			if tc.status != 0 {
+				s := &config.Session{AccessToken: "cached", ExpiresAt: time.Now().Add(time.Hour).Unix(), APIURL: api.URL}
+				if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
+					t.Fatal(err)
+				}
+			}
 			out, diagnostics, err := runAuth(t, "compute", "discover", "--json", "--api-url", api.URL)
 			if tc.wantAnon {
 				if err != nil || strings.TrimSpace(out) != "[]" || public.Load() != 1 || !strings.Contains(diagnostics, "public availability") {

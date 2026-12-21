@@ -16,11 +16,11 @@ import (
 	"github.com/HyperbolicLabs/hb/internal/session"
 )
 
-func saveExpiredLogin(t *testing.T, issuer string) {
+func saveExpiredLogin(t *testing.T, issuer, apiURL string) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv(config.EnvAPIKey, "")
-	s := &config.Session{LoginID: "original", RefreshToken: "old-refresh", Issuer: issuer, ClientID: "client"}
+	s := &config.Session{LoginID: "original", RefreshToken: "old-refresh", Issuer: issuer, ClientID: "client", APIURL: apiURL}
 	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return s, nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestRevokedSessionStopsBeforeMutationOrPolling(t *testing.T) {
 		{"volume", "create", "--yes", "--region", "us-central-1", "--size-gb", "256"},
 		{"compute", "wait", "r_live", "--timeout", "1s"},
 	} {
-		saveExpiredLogin(t, rejectingIssuer(t))
+		saveExpiredLogin(t, rejectingIssuer(t), api.URL)
 		out, diagnostics, err := runAuth(t, append(args, "--api-url", api.URL)...)
 		if !errors.Is(err, session.ErrLoginRequired) || hyperbolic.IsOutcomeUnknown(err) || strings.Contains(diagnostics, "retrying") || out != "" {
 			t.Fatalf("%v = %q, %q, %v; want login required", args, out, diagnostics, err)
@@ -71,21 +71,19 @@ func TestRevokedSessionStopsBeforeMutationOrPolling(t *testing.T) {
 func TestIssuerOutageIsNotAnAPIOutage(t *testing.T) {
 	issuer := httptest.NewServer(http.NotFoundHandler())
 	issuer.Close()
-	saveExpiredLogin(t, issuer.URL)
-	api := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("unexpected API call") }))
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v2/on-demand/rental-options" || r.Header.Get("Authorization") != "" {
+			t.Error("unexpected API call or credential on anonymous request")
+		}
+		_, _ = fmt.Fprint(w, `[]`)
+	}))
 	defer api.Close()
+	saveExpiredLogin(t, issuer.URL, api.URL)
 	_, _, err := runAuth(t, "account", "whoami", "--api-url", api.URL)
 	if _, _, ok := client.Unreachable(err); ok || !errors.Is(err, session.ErrRefresh) {
 		t.Fatalf("expected an issuer error, not an API outage: %v", err)
 	}
-	public := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "" {
-			t.Error("unexpected credential on anonymous request")
-		}
-		_, _ = fmt.Fprint(w, `[]`)
-	}))
-	defer public.Close()
-	out, diagnostic, err := runAuth(t, "compute", "discover", "--json", "--api-url", public.URL)
+	out, diagnostic, err := runAuth(t, "compute", "discover", "--json", "--api-url", api.URL)
 	if err != nil || strings.TrimSpace(out) != "[]" || !strings.Contains(diagnostic, "public availability") {
 		t.Fatalf("public discovery during outage: %q, %q, %v", out, diagnostic, err)
 	}

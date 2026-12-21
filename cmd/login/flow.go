@@ -11,6 +11,7 @@ import (
 
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/client"
 	"github.com/HyperbolicLabs/hb/internal/command"
 	"github.com/HyperbolicLabs/hb/internal/config"
 	"github.com/HyperbolicLabs/hb/internal/oidc"
@@ -26,13 +27,30 @@ type loginCommander struct {
 	device       bool
 	callbackPort int
 
-	issuer   string
-	clientID string
+	personal, orgs bool
+	apiURLFlag     string
+	apiURL         string
+	scopes         string
+	issuer         string
+	clientID       string
 
 	openBrowser func(string) error
 }
 
-func (c *loginCommander) prepare(_ *naja.Command) error {
+func (c *loginCommander) prepare(cmd *naja.Command) error {
+	personal, orgs := c.personal, c.orgs
+	c.personal, c.orgs = false, false
+	if personal && orgs {
+		return errors.New("use either --personal or --orgs, not both")
+	}
+	apiURL, err := config.ResolveAPIURL(cmd, c.apiURLFlag)
+	if err != nil {
+		return err
+	}
+	c.apiURL, err = client.AccountEndpoint(apiURL)
+	if err != nil {
+		return err
+	}
 	if c.callbackPort < 0 || c.callbackPort > 65535 {
 		return errors.New("--callback-port must be between 0 and 65535")
 	}
@@ -48,6 +66,23 @@ func (c *loginCommander) prepare(_ *naja.Command) error {
 	}
 	if err := oidc.ValidateIssuer(issuer); err != nil {
 		return fmt.Errorf("not a valid sign-in issuer URL: %w", err)
+	}
+	if !personal && !orgs {
+		accounts, err := config.LoadAccounts(c.apiURL)
+		if err != nil {
+			return err
+		}
+		legacy, err := config.LoadSession()
+		if err != nil {
+			return err
+		}
+		if (accounts.Active != "" && accounts.Active != "personal") || (accounts.Active == "" && client.LegacyAt(legacy, c.apiURL)) {
+			return errors.New("choose `hb login --personal` or `hb login --orgs` explicitly")
+		}
+	}
+	c.scopes = oidc.PersonalScopes
+	if orgs {
+		c.scopes = oidc.OrganizationScopes
 	}
 	c.issuer, c.clientID = issuer, clientID
 	return nil
@@ -66,11 +101,14 @@ func (c *loginCommander) run(cmd *naja.Command) error {
 		return err
 	}
 	var tokens oidc.Tokens
+	if c.scopes == oidc.OrganizationScopes && !c.device {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Approve one organization. If you select several, hb can save only Clerk's default.")
+	}
 	if c.device {
 		if endpoints.DeviceEndpoint == "" {
 			return errors.New("the sign-in issuer does not support device sign-in")
 		}
-		tokens, err = deviceFlow(ctx, cmd, issuerClient, endpoints)
+		tokens, err = deviceFlow(ctx, cmd, issuerClient, endpoints, c.scopes)
 	} else {
 		tokens, err = c.browserFlow(ctx, cmd, issuerClient, endpoints)
 	}
@@ -81,23 +119,59 @@ func (c *loginCommander) run(cmd *naja.Command) error {
 	if err != nil {
 		return err
 	}
-	var previous *config.Session
-	if err := config.UpdateSession(ctx, func(old *config.Session) (*config.Session, error) {
-		previous = old
-		return s, nil
+	user, account, err := client.InspectGrant(ctx, c.apiURL, s.AccessToken)
+	if err != nil {
+		return fmt.Errorf("verify sign-in account: %w", err)
+	}
+	id := account.ID()
+	if (id == "personal") != (c.scopes == oidc.PersonalScopes) {
+		return fmt.Errorf("sign-in returned %s, which does not match the requested mode; saved accounts were not changed", account.Label())
+	}
+	s.APIURL, s.UserID, s.Email, s.Account, s.Verified = c.apiURL, user.ID, user.Email, account, true
+	var previous []*config.Session
+	var active config.Account
+	var stillActive string
+	if err := config.UpdateAccounts(ctx, c.apiURL, func(a *config.Accounts, legacy **config.Session) (bool, error) {
+		if a.UserID != "" && a.UserID != s.UserID {
+			return false, errors.New("a different user is signed in to this API; run `hb logout` first")
+		}
+		for other, g := range a.Grants {
+			if other != id && g != nil && g.RefreshToken == s.RefreshToken {
+				return false, errors.New("the issuer didn't return an independent grant for this account; saved accounts were not changed")
+			}
+		}
+		previous = append(previous, a.Grants[id])
+		if client.LegacyStoredAt(*legacy, c.apiURL) {
+			previous = append(previous, *legacy)
+			*legacy = nil
+		}
+		a.Grants[id], a.UserID = s, s.UserID
+		if a.Active == "" {
+			a.Active = id
+		}
+		stillActive = a.Active
+		if grant := a.Grants[a.Active]; grant != nil {
+			active = grant.Account
+		}
+		return true, nil
 	}); err != nil {
 		return err
 	}
-	// Don't revoke the old grant until its replacement is safely on disk.
-	// Never hold the config lock while doing this best-effort cleanup.
-	if previous != nil && previous.RefreshToken != s.RefreshToken {
+	// Revoke only after the replacement is safely on disk.
+	seen := map[string]bool{s.RefreshToken: true}
+	for _, old := range previous {
+		if old == nil || seen[old.RefreshToken] {
+			continue
+		}
+		seen[old.RefreshToken] = true
 		revokeCtx, stop := context.WithTimeout(ctx, 15*time.Second)
-		defer stop()
-		if err := session.Revoke(revokeCtx, previous); err != nil {
+		err := session.Revoke(revokeCtx, old)
+		stop()
+		if err != nil {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Could not revoke the previous sign-in remotely: %v\n", err)
 		}
 	}
-	return printSummary(cmd, s)
+	return printSummary(cmd, s, stillActive, active)
 }
 
 // browserFlow runs the loopback redirect flow: PKCE + state, one callback.
@@ -125,7 +199,7 @@ func (c *loginCommander) browserFlow(ctx context.Context, cmd *naja.Command, iss
 	q.Set("response_type", "code")
 	q.Set("client_id", c.clientID)
 	q.Set("redirect_uri", redirectURI)
-	q.Set("scope", oidc.Scopes)
+	q.Set("scope", c.scopes)
 	q.Set("state", state)
 	q.Set("code_challenge", pkce.Challenge)
 	q.Set("code_challenge_method", "S256")
@@ -150,8 +224,8 @@ func (c *loginCommander) browserFlow(ctx context.Context, cmd *naja.Command, iss
 }
 
 // deviceFlow prints the user code and polls until the user approves.
-func deviceFlow(ctx context.Context, cmd *naja.Command, issuerClient *oidc.Client, endpoints oidc.Endpoints) (oidc.Tokens, error) {
-	da, err := issuerClient.StartDevice(ctx, endpoints.DeviceEndpoint)
+func deviceFlow(ctx context.Context, cmd *naja.Command, issuerClient *oidc.Client, endpoints oidc.Endpoints, scopes string) (oidc.Tokens, error) {
+	da, err := issuerClient.StartDevice(ctx, endpoints.DeviceEndpoint, scopes)
 	if err != nil {
 		return oidc.Tokens{}, err
 	}
@@ -202,7 +276,7 @@ func deviceFlow(ctx context.Context, cmd *naja.Command, issuerClient *oidc.Clien
 	}
 }
 
-func printSummary(cmd *naja.Command, s *config.Session) error {
+func printSummary(cmd *naja.Command, s *config.Session, selected string, active config.Account) error {
 	path, _ := config.Path()
 	who := s.Email
 	if who == "" {
@@ -212,27 +286,23 @@ func printSummary(cmd *naja.Command, s *config.Session) error {
 	if who != "" {
 		msg = fmt.Sprintf("Signed in as %q.", who)
 	}
-	if org := activeOrg(s); org != "" {
-		msg += fmt.Sprintf("\nOrganization: %q", org)
+	if selected == s.Account.ID() {
+		msg += "\nAccount: " + s.Account.Label()
+		if selected == "personal" {
+			msg += "\nTo authorize a work account, run `hb login --orgs`."
+		}
+	} else {
+		label := active.Label()
+		if active.ID() == "" {
+			label = fmt.Sprintf("%q (unavailable)", selected)
+		}
+		msg += fmt.Sprintf("\nAuthorized: %s.\nStill selected: %s. Run `hb account context use %s` to switch.", s.Account.Label(), label, s.Account.ID())
 	}
 	msg += fmt.Sprintf("\nAccess token expires %s; hb refreshes it automatically.",
 		time.Unix(s.ExpiresAt, 0).UTC().Format(time.RFC3339))
 	msg += fmt.Sprintf("\nSaved to %s.", path) + command.ActiveKeyNotice()
 	_, err := fmt.Fprintln(cmd.OutOrStdout(), msg)
 	return err
-}
-
-// activeOrg names the active org from the consented set, falling back to its ID.
-func activeOrg(s *config.Session) string {
-	if s.OrgID == "" {
-		return ""
-	}
-	for _, o := range s.Orgs {
-		if o.ID == s.OrgID && o.Name != "" {
-			return fmt.Sprintf("%s (%s)", o.Name, o.ID)
-		}
-	}
-	return s.OrgID
 }
 
 // openBrowser opens the URL with the platform's default handler.

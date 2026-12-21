@@ -70,26 +70,33 @@ never fall back to anonymous access.
 Add `--api-url http://localhost:8080`, or set `HYPERBOLIC_API_URL`, to query a local
 API. API URLs must use HTTPS; HTTP is accepted only on loopback (`localhost`,
 `127.0.0.1`, or `::1`). Only override the API URL with an endpoint you trust:
-`hb` sends the active credential to that endpoint.
+API keys are sent to the configured endpoint and browser sign-ins are saved
+separately for each endpoint.
 
 ## Sign in with a browser
 
 ```sh
-hb login                    # open the browser and sign in on this machine
-hb login --device           # display a URL and code for another device
+hb login                    # sign in to Personal on a fresh setup
+hb login --personal         # explicitly authorize Personal
+hb login --orgs             # authorize a work account; approve one organization
+hb login --device --orgs    # authorize from a browser on another device
 hb account key              # see which credential is active without revealing it
-hb logout                   # remove the local sign-in and try to revoke it remotely
+hb logout                   # remove OAuth sign-ins for this API endpoint
 ```
 
-Browser sign-in uses a local callback with PKCE. Use `--device` over SSH or
-where a browser cannot reach the local callback. `hb` saves and refreshes the
-session in the same private config file used for API keys. Signing in again
-replaces the saved session and attempts to revoke the old refresh token.
-Commands using a saved sign-in stop rather than switch to a different login
-mid-command. Logout removes only the sign-in; it does not remove or revoke an
-API key. Both commands report when an API key remains active. The credential order is
-`HYPERBOLIC_API_KEY`, saved API key, then saved sign-in. Use an API key for
-unattended scripts and CI.
+Authorizing another account does not change the current selection. Use
+`--personal` or `--orgs` explicitly if an organization is already selected.
+Reauthorizing an account replaces only that account's saved sign-in. Browser
+sign-in uses a local callback with PKCE. Use `--device` over SSH or where a
+browser cannot reach the local callback. `hb` saves and refreshes grants in
+its private config, separately for each API endpoint. With a custom API, pass
+its `--api-url` to login and subsequent commands, or set `HYPERBOLIC_API_URL`.
+Logout removes the saved OAuth grants for that endpoint and attempts to revoke
+them remotely; it does not remove or revoke an API key.
+
+Credential order is `HYPERBOLIC_API_KEY`, saved API key, then the selected OAuth
+sign-in. Login and logout report when an API key remains active. Use an API key
+scoped to the intended account for unattended scripts and CI.
 
 Sign-in defaults to Hyperbolic's public OAuth client on
 `https://clerk.hyperbolic.ai`. `hb` discovers the OAuth endpoints from the
@@ -128,7 +135,7 @@ compatibility with the original CLI; filesystem errors are reported.
 
 ```sh
 hb account                    # show account command help
-hb account whoami             # show the authenticated user
+hb account whoami             # show the authenticated user and effective account
 hb account balance            # show the credit balance and maximum overdraft
 hb account api-keys           # list remote API key metadata, never the secrets
 hb account balance --json
@@ -137,10 +144,28 @@ hb account balance --json
 Use `hb login`, `hb account key set`, or `HYPERBOLIC_API_KEY` to supply a credential.
 These three commands only read from the API; `hb account key` manages local API keys
 and shows which credential is active.
-All three subcommands accept `--api-url` and `--json`. In JSON, `whoami`
-includes the user's `id` and `email`, `balance` reports `balanceCents` and
+All three subcommands accept `--api-url`, `--json`, and `--context`. In JSON,
+`whoami` includes the user's `id`, `email`, and `accountContext` (when the API
+reports it), `balance` reports `balanceCents` and
 `maxOverdraftCents` in cents (text shows USD), and `api-keys` returns an array
 with metadata such as `publicId`, `last4`, `createdAt`, and `revokedAt`.
+
+## Switch between accounts
+
+```sh
+hb account context                   # show the account this credential actually uses
+hb account context list              # list saved OAuth accounts
+hb account context use acme          # switch by organization slug or ID
+hb account context use personal      # switch back to Personal
+hb compute ls --context org_123      # use an authorized org for this command only
+```
+
+Switching is independent of the dashboard dropdown. `hb` checks that the saved
+sign-in still works for the selected account. An in-flight command keeps its
+original account and stops if that sign-in is removed or replaced. If you haven't
+authorized a context, add it with `hb login --personal` or `hb login --orgs`.
+API keys already belong to an account. To use `context use` or `--context`, unset
+`HYPERBOLIC_API_KEY` or remove the saved key with `hb account key remove`.
 
 ## Manage account SSH public keys
 
