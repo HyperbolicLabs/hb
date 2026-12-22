@@ -8,6 +8,7 @@ import (
 
 	"github.com/HyperbolicLabs/hb/cmd/account"
 	"github.com/HyperbolicLabs/hb/cmd/compute"
+	"github.com/HyperbolicLabs/hb/cmd/kubernetes"
 	"github.com/HyperbolicLabs/hb/cmd/login"
 	"github.com/HyperbolicLabs/hb/cmd/logout"
 	"github.com/HyperbolicLabs/hb/cmd/sshkey"
@@ -44,7 +45,7 @@ func NewRootCmd() *naja.Command {
 	}
 	root.SetVersionTemplate("{{.Version}}\n")
 
-	command.AddGroup(root, "Services", compute.NewComputeCmd())
+	command.AddGroup(root, "Services", compute.NewComputeCmd(), kubernetes.NewKubernetesCmd())
 	command.AddGroup(root, "Access and resources", account.NewAccountCmd(), login.NewLoginCmd(), logout.NewLogoutCmd(), sshkey.NewSSHKeyCmd(), volume.NewVolumeCmd())
 	command.AddGroup(root, "CLI", version.NewVersionCmd())
 	root.SetHelpCommandGroupID("CLI")

@@ -36,6 +36,9 @@ func TestCompletionAndUnconfirmedWritesNeverRefresh(t *testing.T) {
 		{"ssh-key", "remove", "42"},
 		{"compute", "rent", "h100"},
 		{"compute", "terminate", "r_live"},
+		{"kubernetes", "create", "training", "--gpu", "h100", "--gpus-per-node", "8", "--nodes", "1"},
+		{"kubernetes", "scale", "cluster-1", "pool-1", "--nodes", "2"},
+		{"kubernetes", "delete", "cluster-1"},
 	} {
 		_, _, err := runAuth(t, append(args, "--api-url", api.URL, "--json")...)
 		if err == nil || !strings.Contains(err.Error(), "confirmation required") {
