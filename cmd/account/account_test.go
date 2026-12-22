@@ -75,16 +75,20 @@ func accountOutput(t *testing.T, args ...string) string {
 
 func TestWhoami(t *testing.T) {
 	url, requests := newAccountFixture(t, "/v2/users/me", `{
-		"id":"user_123","name":"Test User","email":"user@example.com","role":"pro"
+		"id":"user_123","name":"Test User","email":"user@example.com","role":"pro",
+		"accountContext":{"kind":"organization","organization":{"id":"org_acme","slug":"acme","name":"Acme"}}
 	}`)
 	out := accountOutput(t, "whoami", "--api-url", url)
-	if out != "User: Test User <user@example.com>\nUser ID: user_123\nRole: pro\n" {
+	if out != "User: Test User <user@example.com>\nUser ID: user_123\nRole: pro\nAccount: Acme (acme, org_acme)\n" {
 		t.Errorf("text output = %q", out)
 	}
 	out = accountOutput(t, "whoami", "--api-url", url, "--json")
 	var user hyperbolic.CurrentUser
 	if err := json.Unmarshal([]byte(out), &user); err != nil {
 		t.Fatalf("invalid JSON output %q: %v", out, err)
+	}
+	if !strings.Contains(out, `"accountContext"`) || !strings.Contains(out, `"org_acme"`) {
+		t.Errorf("missing context in JSON: %s", out)
 	}
 	if user.ID != "user_123" || user.Email != "user@example.com" || user.Name.GetOrEmpty() != "Test User" || user.Role != "pro" {
 		t.Errorf("unexpected user output: %s", out)

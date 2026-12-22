@@ -25,7 +25,11 @@ func completeMachineID(cmd *naja.Command, args []string, prefix string) ([]naja.
 	if err != nil {
 		return nil, directive
 	}
-	resolved, err := client.Resolve(apiURL, client.AuthCachedOnly)
+	selector, err := config.ContextFlag(cmd)
+	if err != nil {
+		return nil, directive
+	}
+	resolved, err := client.ResolveContext(apiURL, client.AuthCachedOnly, selector)
 	if err != nil {
 		return nil, directive
 	}

@@ -53,6 +53,7 @@ func (q *discoverQuery) addFlags(cmd *naja.Command) {
 	flags.NewVar(&q.json, "json", false, "print the matching options as JSON")
 	flags.NewVar(&q.interval, "interval", defaultDiscoverInterval, fmt.Sprintf("time between polls (minimum %s)", q.minInterval()))
 	config.AddAPIURLFlag(cmd, &q.apiURL)
+	config.AddContextFlag(cmd)
 }
 
 func (q *discoverQuery) minInterval() time.Duration {
@@ -65,6 +66,10 @@ func (q *discoverQuery) minInterval() time.Duration {
 // prepare resolves configuration, validates flags and builds the SDK client.
 func (q *discoverQuery) prepare(cmd *naja.Command, args []string) error {
 	flags := cmd.Flags()
+	selector, err := config.ContextFlag(cmd)
+	if err != nil {
+		return err
+	}
 	q.filter.GPU = q.gpu
 	if len(args) > 0 {
 		if flags.Changed("gpu") {
@@ -100,7 +105,7 @@ func (q *discoverQuery) prepare(cmd *naja.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	resolved, err := client.Resolve(apiURL, client.AuthOptional)
+	resolved, err := client.ResolveContext(apiURL, client.AuthOptional, selector)
 	if err != nil {
 		return err
 	}
@@ -126,7 +131,7 @@ func (q *discoverQuery) list(ctx context.Context, errw io.Writer) ([]rentaloptio
 		return nil, ctx.Err()
 	}
 	permanent := errors.Is(err, auth.ErrLoginRequired) || hyperbolic.StatusCode(err) == 401
-	if !q.resolved.UsesSession() || (!permanent && !errors.Is(err, auth.ErrRefresh)) {
+	if q.resolved.HasContext() || !q.resolved.UsesSession() || (!permanent && !errors.Is(err, auth.ErrRefresh)) {
 		if !q.resolved.Anonymous && hyperbolic.IsUnauthorized(err) {
 			return nil, command.APIError("list GPU options", err)
 		}

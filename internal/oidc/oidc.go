@@ -20,8 +20,10 @@ import (
 	"time"
 )
 
-// Scopes is what hb asks for: identity plus org selection plus offline refresh.
-const Scopes = "openid profile email offline_access user:org:read"
+const (
+	PersonalScopes     = "openid profile email offline_access"
+	OrganizationScopes = PersonalScopes + " user:org:read"
+)
 
 // DeviceGrant is the RFC 8628 grant type URN.
 const DeviceGrant = "urn:ietf:params:oauth:grant-type:device_code"
@@ -188,8 +190,8 @@ type DeviceAuth struct {
 }
 
 // StartDevice asks the issuer for a device code the user approves in a browser.
-func (c *Client) StartDevice(ctx context.Context, deviceEndpoint string) (DeviceAuth, error) {
-	form := url.Values{"scope": {Scopes}}
+func (c *Client) StartDevice(ctx context.Context, deviceEndpoint, scopes string) (DeviceAuth, error) {
+	form := url.Values{"scope": {scopes}}
 	var da DeviceAuth
 	if err := c.postForm(ctx, deviceEndpoint, form, &da); err != nil {
 		return DeviceAuth{}, err

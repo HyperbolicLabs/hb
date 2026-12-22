@@ -25,9 +25,10 @@ type API struct {
 	Client *hyperbolic.Client
 }
 
-// AddFlags registers --api-url and --json, with --output for compatibility.
+// AddFlags registers the endpoint, account selector, and output flags.
 func (a *API) AddFlags(cmd *naja.Command) {
 	config.AddAPIURLFlag(cmd, &a.baseURL)
+	config.AddContextFlag(cmd)
 	a.Output.AddFlags(cmd)
 }
 
@@ -56,6 +57,10 @@ func (a *API) PrepareGuarded(cmd *naja.Command, yes bool) error {
 
 func (a *API) prepare(cmd *naja.Command, needsPrompt bool) error {
 	a.URL, a.Client = "", nil
+	selector, err := config.ContextFlag(cmd)
+	if err != nil {
+		return err
+	}
 	if err := a.Output.Prepare(cmd); err != nil {
 		return err
 	}
@@ -63,7 +68,7 @@ func (a *API) prepare(cmd *naja.Command, needsPrompt bool) error {
 	if err != nil {
 		return err
 	}
-	resolved, err := client.Resolve(baseURL, client.AuthRequired)
+	resolved, err := client.ResolveContext(baseURL, client.AuthRequired, selector)
 	if err != nil {
 		return err
 	}

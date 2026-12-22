@@ -25,48 +25,82 @@ var (
 // Token follows refreshes of one login, never a replacement login. Check
 // twice: another process may sign in or out while we wait for the lock.
 func Token(ctx context.Context, loginID string) (string, error) {
-	s, err := config.LoadSession()
+	s, err := usable(ctx, loginID, config.LoadSession, config.UpdateSession)
 	if err != nil {
 		return "", err
 	}
+	return s.AccessToken, nil
+}
+
+type updateSession func(context.Context, func(*config.Session) (*config.Session, error)) error
+
+// AccountGrant refreshes the pinned grant, never whichever account is now active.
+func AccountGrant(ctx context.Context, apiURL, id, loginID string) (*config.Session, error) {
+	load := func() (*config.Session, error) { a, err := config.LoadAccounts(apiURL); return a.Grants[id], err }
+	return usable(ctx, loginID, load, func(ctx context.Context, change func(*config.Session) (*config.Session, error)) error {
+		return UpdateAccountGrant(ctx, apiURL, id, change)
+	})
+}
+
+func UpdateAccountGrant(ctx context.Context, apiURL, id string, change func(*config.Session) (*config.Session, error)) error {
+	return config.UpdateAccounts(ctx, apiURL, func(a *config.Accounts, _ **config.Session) (bool, error) {
+		old := a.Grants[id]
+		next, err := change(old)
+		if err != nil || old == next {
+			return false, err
+		}
+		if next == nil {
+			delete(a.Grants, id)
+		} else {
+			a.Grants[id] = next
+		}
+		return true, nil
+	})
+}
+
+func usable(ctx context.Context, loginID string, load func() (*config.Session, error), update updateSession) (*config.Session, error) {
+	s, err := load()
+	if err != nil {
+		return nil, err
+	}
 	if err := checkLogin(s, loginID); err != nil {
-		return "", err
+		return nil, err
 	}
-	if token := CachedToken(s); token != "" {
-		return token, nil
+	if CachedToken(s) != "" {
+		return s, nil
 	}
-	var token string
+	var result *config.Session
 	var revoked error
-	err = config.UpdateSession(ctx, func(current *config.Session) (*config.Session, error) {
+	err = update(ctx, func(current *config.Session) (*config.Session, error) {
 		if err := checkLogin(current, loginID); err != nil {
 			return nil, err
 		}
-		if token = CachedToken(current); token != "" {
+		if CachedToken(current) != "" {
+			result = current
 			return current, nil
 		}
 		updated, err := refresh(ctx, current)
 		if oidc.InvalidGrant(err) {
-			// Remove only this definitively rejected grant under the lock.
-			// Returning an error from the callback would roll back deletion.
+			// Commit deletion of only the rejected grant, then return the error.
 			revoked = fmt.Errorf("%w: %w", ErrLoginRequired, err)
 			return nil, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		token = updated.AccessToken
+		result = updated
 		return updated, nil
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if revoked != nil {
-		return "", revoked
+		return nil, revoked
 	}
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return nil, err
 	}
-	return token, nil
+	return result, nil
 }
 
 func checkLogin(s *config.Session, loginID string) error {
@@ -119,6 +153,7 @@ func refresh(ctx context.Context, s *config.Session) (*config.Session, error) {
 		return nil, fmt.Errorf("%w: %w", ErrRefresh, err)
 	}
 	updated := *s
+	updated.Verified = false
 	if err := applyTokens(&updated, tokens); err != nil {
 		return nil, fmt.Errorf("could not renew sign-in; run `hb login` again: %w", err)
 	}

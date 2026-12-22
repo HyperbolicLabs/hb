@@ -66,13 +66,30 @@ func configureLogin(t *testing.T, visit http.HandlerFunc) {
 	t.Setenv(config.EnvOIDCIssuer, srv.URL+"/")
 }
 
+func loginAPI(t *testing.T, account string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v2/users/me" || r.Header.Get("Authorization") != "Bearer access-secret" {
+			t.Error("expected to verify the candidate token, not any configured key")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"id":"user_123","email":"person@example.com","accountContext":%s}`, account)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv(config.EnvAPIURL, srv.URL)
+	return srv.URL
+}
+
 func TestBrowserLogin(t *testing.T) {
+	apiURL := loginAPI(t, `{"kind":"personal"}`)
 	authorization := make(chan struct{ challenge, redirect string }, 1)
 	var requests, revocations atomic.Int32
 	configureLogin(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/revoke" {
 			revocations.Add(1)
-			current, err := config.LoadSession()
+			accounts, err := config.LoadAccounts(apiURL)
+			current := accounts.Grants["personal"]
 			if r.PostForm.Get("token") != "previous-refresh" || err != nil || current == nil || current.RefreshToken != "refresh-secret" {
 				t.Error("old grant was not revoked after saving the new login")
 			}
@@ -102,8 +119,11 @@ func TestBrowserLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	previous := &config.Session{Issuer: issuer, ClientID: clientID, RefreshToken: "previous-refresh"}
-	if err := config.UpdateSession(t.Context(), func(*config.Session) (*config.Session, error) { return previous, nil }); err != nil {
+	previous := &config.Session{Issuer: issuer, ClientID: clientID, RefreshToken: "previous-refresh", APIURL: apiURL, UserID: "user_123", Account: config.Account{Kind: "personal"}}
+	if err := config.UpdateAccounts(t.Context(), apiURL, func(a *config.Accounts, _ **config.Session) (bool, error) {
+		a.Active, a.UserID, a.Grants["personal"] = "personal", previous.UserID, previous
+		return true, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv(config.EnvAPIKey, "env-secret")
@@ -113,7 +133,7 @@ func TestBrowserLogin(t *testing.T) {
 			t.Fatal(err)
 		}
 		q := u.Query()
-		if q.Get("code_challenge_method") != "S256" || q.Get("existing") != "value" || q.Get("state") == "" || q.Get("scope") != oidc.Scopes {
+		if q.Get("code_challenge_method") != "S256" || q.Get("existing") != "value" || q.Get("state") == "" || q.Get("scope") != oidc.PersonalScopes {
 			t.Fatalf("unexpected authorization URL: %s", raw)
 		}
 		redirect := q.Get("redirect_uri")
@@ -141,11 +161,12 @@ func TestBrowserLogin(t *testing.T) {
 		return nil
 	}}
 	out, err := runLogin(t, c)
-	if err != nil || !strings.Contains(out, "person@example.com") || !strings.Contains(out, "HYPERBOLIC_API_KEY is still active") || strings.Contains(out, "-secret") {
+	if err != nil || !strings.Contains(out, "Account: Personal") || !strings.Contains(out, "person@example.com") || !strings.Contains(out, "HYPERBOLIC_API_KEY is still active") || strings.Contains(out, "-secret") {
 		t.Fatalf("login = %q, %v", out, err)
 	}
-	s, err := config.LoadSession()
-	if err != nil || s == nil || s.AccessToken != "access-secret" || s.RefreshToken != "refresh-secret" || s.ClientID != "test-client" || s.Issuer != c.issuer {
+	a, err := config.LoadAccounts(apiURL)
+	s := a.Grants["personal"]
+	if err != nil || a.Active != "personal" || s == nil || s.AccessToken != "access-secret" || s.RefreshToken != "refresh-secret" || s.ClientID != "test-client" || s.Issuer != c.issuer {
 		t.Fatalf("login did not persist the expected session: %v", err)
 	}
 	if requests.Load() != 1 || revocations.Load() != 1 {
@@ -154,11 +175,12 @@ func TestBrowserLogin(t *testing.T) {
 }
 
 func TestDeviceLogin(t *testing.T) {
+	apiURL := loginAPI(t, `{"kind":"organization","organization":{"id":"org_acme","slug":"acme","name":"Acme"}}`)
 	var polls atomic.Int32
 	configureLogin(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/device":
-			if r.PostForm.Get("scope") != oidc.Scopes {
+			if r.PostForm.Get("scope") != oidc.OrganizationScopes {
 				t.Error("device authorization did not request login scopes")
 			}
 			_, _ = io.WriteString(w, `{"device_code":"device-secret","user_code":"ABC-123","verification_uri":"https://clerk.example/device","verification_uri_complete":"https://clerk.example/device?code=ABC-123","expires_in":600,"interval":1}`)
@@ -176,21 +198,28 @@ func TestDeviceLogin(t *testing.T) {
 			t.Errorf("unexpected request to %s", r.URL.Path)
 		}
 	})
+	if err := config.UpdateAccounts(t.Context(), apiURL, func(a *config.Accounts, _ **config.Session) (bool, error) {
+		a.Active, a.UserID = "personal", "user_123"
+		a.Grants["personal"] = &config.Session{LoginID: "personal", APIURL: apiURL, UserID: a.UserID, RefreshToken: "personal-refresh", Account: config.Account{Kind: "personal"}}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := config.SaveKey("saved-secret"); err != nil {
 		t.Fatal(err)
 	}
 	out, err := runLogin(t, &loginCommander{openBrowser: func(string) error {
 		t.Fatal("device login attempted to open a local browser")
 		return nil
-	}}, "--device")
-	if err != nil || !strings.Contains(out, "saved API key is still active") || !strings.Contains(out, "https://clerk.example/device\n") || !strings.Contains(out, "device?code=ABC-123") || strings.Contains(out, "-secret") {
+	}}, "--device", "--orgs")
+	if err != nil || !strings.Contains(out, "Authorized: Acme") || !strings.Contains(out, "Still selected: Personal") || !strings.Contains(out, "saved API key is still active") || !strings.Contains(out, "https://clerk.example/device\n") || !strings.Contains(out, "device?code=ABC-123") || strings.Contains(out, "-secret") {
 		t.Fatalf("device login = %q, %v", out, err)
 	}
 	if n := polls.Load(); n != 2 {
 		t.Errorf("token requests = %d, want pending then success", n)
 	}
-	if s, err := config.LoadSession(); err != nil || s == nil || s.AccessToken != "access-secret" {
-		t.Fatalf("device login did not persist the session: %v", err)
+	if a, err := config.LoadAccounts(apiURL); err != nil || a.Active != "personal" || len(a.Grants) != 2 || a.Grants["org_acme"] == nil || a.Grants["org_acme"].AccessToken != "access-secret" {
+		t.Fatalf("device login did not persist the organization grant: %v", err)
 	}
 }
 
@@ -211,6 +240,12 @@ func TestPreparationRejectsUnsafeIssuerAndFlags(t *testing.T) {
 	t.Setenv(config.EnvOIDCIssuer, srv.URL)
 	if _, err := runLogin(t, c, "--device", "--callback-port", "8000"); err == nil || !strings.Contains(err.Error(), "cannot be used with --device") {
 		t.Fatalf("login = %v, want invalid flag error", err)
+	}
+	if _, err := runLogin(t, c, "--api-url", "http://example.com"); err == nil || !strings.Contains(err.Error(), "not a valid API URL") {
+		t.Fatalf("login = %v, want unsafe API URL error", err)
+	}
+	if _, err := runLogin(t, c, "--personal", "--orgs"); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("login = %v, want conflicting modes error", err)
 	}
 	if n := requests.Load(); n != 0 {
 		t.Errorf("sent %d requests before validation", n)

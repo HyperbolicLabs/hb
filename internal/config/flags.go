@@ -1,6 +1,9 @@
 package config
 
 import (
+	"errors"
+	"strings"
+
 	hyperbolic "github.com/HyperbolicLabs/hyperbolic-go"
 	"github.com/naja-go/naja"
 )
@@ -17,4 +20,23 @@ func ResolveAPIURL(cmd *naja.Command, value string) (string, error) {
 		return APIURL(&value)
 	}
 	return APIURL(nil)
+}
+
+func AddContextFlag(cmd *naja.Command) {
+	cmd.Flags().NewVar(new(string), "context", "", "use Personal or a saved organization (slug or ID) for this command")
+}
+
+// ContextFlag consumes the selector; a reused command must not inherit it.
+func ContextFlag(cmd *naja.Command) (string, error) {
+	f := cmd.Flags().Lookup("context")
+	if f == nil || !f.Changed {
+		return "", nil
+	}
+	selector := strings.TrimSpace(f.Value.String())
+	f.Changed = false
+	_ = f.Value.Set("")
+	if selector == "" {
+		return "", errors.New("--context needs an account selector")
+	}
+	return selector, nil
 }

@@ -85,7 +85,7 @@ func (c *terminateCommander) run(cmd *naja.Command, id string) error {
 		return err
 	}
 	if !c.confirmYes {
-		detail := fmt.Sprintf("Terminate machine %s (%s) and delete its local disk?", id, describeMachine(r))
+		detail := fmt.Sprintf("Terminate machine %s (%s) and delete its local disk?", id, describeMachine(r)) + c.session.accountNote()
 		if c.confirm != nil {
 			err = c.confirm(detail)
 		} else {
@@ -107,7 +107,7 @@ func (c *terminateCommander) run(cmd *naja.Command, id string) error {
 	if c.output.JSON() {
 		return command.WriteJSON(cmd, result)
 	}
-	return printLine(cmd.OutOrStdout(), fmt.Sprintf("Termination requested for machine %s. Check with hb compute show %s.", id, id))
+	return printLine(cmd.OutOrStdout(), fmt.Sprintf("Termination requested for machine %s. Check with hb compute show %s.", id, id)+c.session.accountNote())
 }
 
 // describeMachine names what a machine is, so the question says what will be lost.

@@ -7,6 +7,7 @@ import (
 
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/client"
 	"github.com/HyperbolicLabs/hb/internal/config"
 )
 
@@ -47,9 +48,29 @@ func showKey(cmd *naja.Command, _ []string) error {
 		path, _ := config.Path()
 		msg = fmt.Sprintf("Using the API key ending %s saved in %s.", mask(key), path)
 	case config.SourceNone:
-		s, err := config.LoadSession()
+		apiURL, err := config.APIURL(nil)
 		if err != nil {
 			return err
+		}
+		apiURL, err = client.AccountEndpoint(apiURL)
+		if err != nil {
+			return err
+		}
+		a, err := config.LoadAccounts(apiURL)
+		if err != nil {
+			return err
+		}
+		s := a.Grants[a.Active]
+		if a.Active == "" {
+			legacy, err := config.LoadSession()
+			if err != nil {
+				return err
+			}
+			if client.LegacyAt(legacy, apiURL) {
+				s = legacy
+			}
+		} else if s == nil {
+			msg = fmt.Sprintf("The selected account %q needs authorization. Run hb login --personal or hb login --orgs.", a.Active)
 		}
 		if s != nil {
 			msg = "Using a saved sign-in."
@@ -60,8 +81,8 @@ func showKey(cmd *naja.Command, _ []string) error {
 			if who != "" {
 				msg = fmt.Sprintf("Using the saved sign-in for %q.", who)
 			}
-			if s.OrgID != "" {
-				msg += fmt.Sprintf(" Organization: %q.", s.OrgID)
+			if s.Account.ID() != "" {
+				msg += " Account: " + s.Account.Label() + "."
 			}
 			if s.ExpiresAt > 0 {
 				msg += fmt.Sprintf(" Access token expiry: %s.", time.Unix(s.ExpiresAt, 0).UTC().Format(time.RFC3339))

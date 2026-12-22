@@ -208,7 +208,7 @@ func (c *rentCommander) run(cmd *naja.Command) error {
 
 	if !c.wait {
 		c.session.say(errw, ui.Good, fmt.Sprintf("Machine %s is starting. Check: %s    Wait for SSH: %s    End: %s",
-			emphasize(id), emphasize("hb compute show "+id), emphasize("hb compute wait "+id), emphasize("hb compute terminate "+id)))
+			emphasize(id), emphasize("hb compute show "+id), emphasize("hb compute wait "+id), emphasize("hb compute terminate "+id))+c.session.accountNote())
 		if c.output.JSON() && created != nil {
 			return command.WriteJSON(cmd, created)
 		}
@@ -219,7 +219,7 @@ func (c *rentCommander) run(cmd *naja.Command) error {
 	}
 
 	c.session.say(errw, ui.Good, fmt.Sprintf("Machine %s is starting. Waiting for SSH… Check: %s    End: %s",
-		emphasize(id), emphasize("hb compute show "+id), emphasize("hb compute terminate "+id)))
+		emphasize(id), emphasize("hb compute show "+id), emphasize("hb compute terminate "+id))+c.session.accountNote())
 	r, err := c.probe.wait(ctx, &c.session, errw, id)
 	if err != nil {
 		return err
@@ -233,7 +233,7 @@ func (c *rentCommander) run(cmd *naja.Command) error {
 
 func (c *rentCommander) confirmPurchase(cmd *naja.Command, option rentaloptions.RentalOption, keyDetail string) error {
 	detail := fmt.Sprintf("%q · %d × %s · %s · %s · %s · %s/hr total (current rate)\n%s",
-		c.rentalLabel, c.count, option.GPUType, c.machineName(), option.Region, c.term(), dollars(c.price(option)), keyDetail)
+		c.rentalLabel, c.count, option.GPUType, c.machineName(), option.Region, c.term(), dollars(c.price(option)), keyDetail) + c.session.accountNote()
 	if c.spot {
 		notice := "with no fixed notice"
 		if n := option.SpotNoticeSeconds; n != nil {

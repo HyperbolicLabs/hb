@@ -17,14 +17,16 @@ import (
 
 // session prepares an API client and presents rental lookups and actions.
 type session struct {
-	apiURL string
-	client *hyperbolic.Client
-	styled bool
+	apiURL  string
+	client  *hyperbolic.Client
+	account config.Account
+	styled  bool
 }
 
-// addFlags registers the rental API URL flag.
+// addFlags registers the API endpoint and account selector.
 func (s *session) addFlags(cmd *naja.Command) {
 	config.AddAPIURLFlag(cmd, &s.apiURL)
+	config.AddContextFlag(cmd)
 }
 
 // prepare validates the API URL before loading credentials.
@@ -37,20 +39,31 @@ func (s *session) prepare(cmd *naja.Command) error {
 }
 
 func (s *session) resolve(cmd *naja.Command) (client.Resolved, error) {
-	s.client = nil
+	s.client, s.account = nil, config.Account{}
+	selector, err := config.ContextFlag(cmd)
+	if err != nil {
+		return client.Resolved{}, err
+	}
 	apiURL, err := config.ResolveAPIURL(cmd, s.apiURL)
 	if err != nil {
 		return client.Resolved{}, err
 	}
-	resolved, err := client.Resolve(apiURL, client.AuthRequired)
+	resolved, err := client.ResolveContext(apiURL, client.AuthRequired, selector)
 	if errors.Is(err, client.ErrNoCredential) {
 		return client.Resolved{}, errors.New("compute commands require a credential: " + credentialHint)
 	}
 	if err != nil {
 		return client.Resolved{}, err
 	}
-	s.apiURL, s.client = apiURL, resolved.Client
+	s.apiURL, s.client, s.account = apiURL, resolved.Client, resolved.Account
 	return resolved, nil
+}
+
+func (s *session) accountNote() string {
+	if s.account.ID() == "" {
+		return ""
+	}
+	return "\nAccount: " + s.account.Label()
 }
 
 // call runs an API action, with a spinner and an unauthorized-credential hint.

@@ -5,11 +5,12 @@ import (
 
 	"github.com/naja-go/naja"
 
+	"github.com/HyperbolicLabs/hb/internal/client"
 	"github.com/HyperbolicLabs/hb/internal/command"
 )
 
-const whoamiShortDesc = "Show the authenticated user"
-const whoamiLongDesc = `Show the profile of the user authenticated by the current credential.`
+const whoamiShortDesc = "Show the authenticated user and effective account"
+const whoamiLongDesc = `Show the profile and effective account for the current credential.`
 
 type whoamiCommander struct{ command.API }
 
@@ -33,17 +34,17 @@ func newWhoamiCmd(cmder *whoamiCommander) *naja.Command {
 }
 
 func (c *whoamiCommander) run(cmd *naja.Command) error {
-	user, err := c.Client.Users.Me(cmd.Context())
+	user, account, raw, err := client.CurrentAccount(cmd.Context(), c.Client)
 	if err != nil {
 		return command.APIError("get current user", err)
 	}
 	if c.JSON() {
-		return command.WriteJSON(cmd, user)
+		return command.WriteJSON(cmd, raw)
 	}
 	identity := user.Email
 	if name := user.Name.GetOrEmpty(); name != "" {
 		identity = fmt.Sprintf("%s <%s>", name, user.Email)
 	}
-	_, err = fmt.Fprintf(cmd.OutOrStdout(), "User: %s\nUser ID: %s\nRole: %s\n", identity, user.ID, user.Role)
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "User: %s\nUser ID: %s\nRole: %s\nAccount: %s\n", identity, user.ID, user.Role, account.Label())
 	return err
 }

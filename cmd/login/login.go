@@ -4,14 +4,18 @@ package login
 
 import (
 	"github.com/naja-go/naja"
+
+	"github.com/HyperbolicLabs/hb/internal/config"
 )
 
 const loginShortDesc = "Sign in to Hyperbolic in a browser and save a short-lived token"
 
 const loginLongDesc = `Sign in to Hyperbolic through the browser and save short-lived tokens.
 
-hb opens the sign-in page. After you approve access, hb saves an access token
-and a refresh token. Tokens live beside the API key in
+On a fresh sign-in, hb uses your Personal account. Use --orgs to authorize a
+work account; approve one organization per sign-in. Add another account without
+changing the active one. Use hb account context use to switch saved accounts.
+Tokens live beside the API key in
 ~/.config/hyperbolic/config.json (or under XDG_CONFIG_HOME).
 
 On a machine without a browser, use --device: hb prints a code and a URL to
@@ -33,8 +37,9 @@ func newLoginCmd(cmder *loginCommander) *naja.Command {
 		Use:   "login",
 		Short: loginShortDesc,
 		Long:  loginLongDesc,
-		Example: `  hb login           # sign in via the browser on this machine
-  hb login --device  # sign in from another device with a short code`,
+		Example: `  hb login                 # sign in to Personal on this machine
+  hb login --orgs          # authorize a work organization
+  hb login --device --orgs # authorize an organization from a headless terminal`,
 		Args: naja.NoArgs,
 		PreRunE: func(cmd *naja.Command, _ []string) error {
 			return cmder.prepare(cmd)
@@ -43,6 +48,9 @@ func newLoginCmd(cmder *loginCommander) *naja.Command {
 			return cmder.run(cmd)
 		},
 	}
+	config.AddAPIURLFlag(cmd, &cmder.apiURLFlag)
+	cmd.Flags().NewVar(&cmder.personal, "personal", false, "authorize your Personal account without organization access")
+	cmd.Flags().NewVar(&cmder.orgs, "orgs", false, "authorize a work organization")
 	cmd.Flags().NewVar(&cmder.device, "device", false, "sign in with a code on another device (no local browser needed)")
 	cmd.Flags().NewVar(&cmder.callbackPort, "callback-port", 0, "local browser callback port (0 lets the OS choose)")
 	return cmd
